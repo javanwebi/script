@@ -1,5 +1,10 @@
+import {readDocumentPartyMap} from './server/sepidarDocumentIdentity.ts';
 import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue } from './server/salesLifecycle.ts';
 import express, { Request, Response, NextFunction } from 'express';
+import {
+  SEPIDAR_OWNED_CONTACT_FIELDS,
+  SERVER_OWNED_CONTACT_FIELDS,
+} from './server/contactFieldOwnership.ts';
 import path from 'path';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
@@ -83,6 +88,8 @@ import { startSepidyarLoginTestWorker } from './server/sepidyarLoginTestWorker.t
 import { startSepidyarV1SyncWorker } from './server/sepidyarV1SyncService.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createSepidarProformaQueueRouter } from './server/routes/sepidarProformaQueueRoutes.ts';
+import { createInventoryReservationRouter } from './server/routes/inventoryReservationRoutes.ts';
+import { createInventoryFulfillmentRouter } from './server/routes/inventoryFulfillmentRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
 import { crmRevisionGeneration, waitForCrmRevision } from './server/revisionSignal.ts';
@@ -203,6 +210,8 @@ app.use(createDossierRouter());
 // Sepidar previews use existing GET-only service contracts. The import/apply route is never mounted.
 app.use(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true }));
 app.use(createSepidarProformaQueueRouter());
+app.use(createInventoryReservationRouter());
+app.use(createInventoryFulfillmentRouter());
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {
@@ -657,7 +666,14 @@ app.get('/api/crm/database-backup', (req, res) => {
 app.get('/api/crm/contacts', (req, res) => {
   const db = crmRepo.read();
   const scoped = req.staffAuth ? filterRecordsByDataScope(req.staffAuth, db.contacts, db) : db.contacts;
-  res.json({ ok: true, data: scoped });
+  // Default working lists hide archived customers; ?archived=only|all opts in explicitly.
+  const archivedMode = String(req.query.archived || 'active');
+  const visible = scoped.filter((c) => {
+    if (archivedMode === 'all') return true;
+    if (archivedMode === 'only') return Boolean(c.isArchived);
+    return !c.isArchived;
+  });
+  res.json({ ok: true, data: visible });
 });
 
 app.post('/api/crm/contacts', async (req, res) => {
@@ -771,6 +787,57 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
   }
 
   const prev = db.contacts[idx];
+
+  // Field-level ownership. Server-owned metadata is never writable from a client. Fields that
+  // Sepidar owns for synchronized customers are read-only in the CRM. Both are rejected with an
+  // explicit error when the request would change them: nothing is dropped silently.
+  const changedFields = (fields: readonly string[]) =>
+    fields.filter((field) => {
+      const next = field.includes('.') ? field.split('.').reduce((o: any, k) => o?.[k], patch) : patch[field];
+      const before = field.includes('.') ? field.split('.').reduce((o: any, k) => o?.[k], prev as any) : (prev as any)[field];
+      return next !== undefined && JSON.stringify(next) !== JSON.stringify(before);
+    });
+  const serverOwnedChanged = changedFields(SERVER_OWNED_CONTACT_FIELDS as readonly string[]);
+  if (serverOwnedChanged.length) {
+    return res.status(400).json({
+      ok: false,
+      code: 'FIELD_NOT_EDITABLE',
+      fields: serverOwnedChanged,
+      error: 'این فیلدها توسط سیستم مدیریت می‌شوند و از طریق CRM قابل ویرایش نیستند.',
+    });
+  }
+  const sepidarManaged = prev.sourceSystem === 'sepidyar_v1';
+  const sepidarOwnedChanged = sepidarManaged ? changedFields(SEPIDAR_OWNED_CONTACT_FIELDS as readonly string[]) : [];
+  if (sepidarOwnedChanged.length) {
+    return res.status(409).json({
+      ok: false,
+      code: 'SEPIDAR_FIELD_OWNED',
+      fields: sepidarOwnedChanged,
+      error: 'این اطلاعات از سپیدار دریافت می‌شود و در CRM قابل ویرایش نیست؛ تغییر را در سپیدار انجام دهید.',
+    });
+  }
+
+  // Archive: validated input, explicit reason, and the contacts.delete permission.
+  if (patch.isArchived !== undefined && typeof patch.isArchived !== 'boolean') {
+    return res.status(400).json({ ok: false, code: 'ARCHIVE_FLAG_INVALID', error: 'وضعیت بایگانی باید مقدار منطقی باشد.' });
+  }
+  const archiveChanging = typeof patch.isArchived === 'boolean' && patch.isArchived !== Boolean(prev.isArchived);
+  let archiveReason: string | undefined;
+  if (archiveChanging) {
+    if (!(req.staffAuth?.isSuperAdmin || hasStaffPermission(req.staffAuth, 'contacts', 'delete'))) {
+      return res.status(403).json({ ok: false, code: 'ARCHIVE_PERMISSION_REQUIRED', error: 'دسترسی بایگانی مشتری ندارید.' });
+    }
+    if (patch.isArchived) {
+      const reason = typeof patch.archiveReason === 'string' ? patch.archiveReason.trim() : '';
+      if (!reason || reason.length > 500) {
+        return res.status(400).json({ ok: false, code: 'ARCHIVE_REASON_REQUIRED', error: 'دلیل بایگانی الزامی است (حداکثر ۵۰۰ نویسه).' });
+      }
+      archiveReason = reason;
+    }
+  }
+  // Writable patch: never carries server-owned or archive-control keys into the record.
+  const writablePatch: Record<string, any> = { ...patch };
+  for (const key of ['isArchived', 'archiveReason', ...SERVER_OWNED_CONTACT_FIELDS]) delete writablePatch[key];
   let gradeChanged = false;
   let paymentChanged = false;
 
@@ -797,7 +864,7 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
 
   const updated: ContactRecord = {
     ...prev,
-    ...patch,
+    ...writablePatch,
     id: prev.id,
     mobile: patch.mobile !== undefined ? normalizeDigits(patch.mobile) : prev.mobile,
     priceListId: nextPriceListId,
@@ -806,6 +873,10 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
     portalAccount: patch.portalAccount
       ? { ...prev.portalAccount, ...patch.portalAccount }
       : prev.portalAccount,
+    isArchived: archiveChanging ? Boolean(patch.isArchived) : Boolean(prev.isArchived),
+    archivedAt: archiveChanging ? (patch.isArchived ? new Date().toISOString() : undefined) : prev.archivedAt,
+    archivedBy: archiveChanging ? (patch.isArchived ? req.staffAuth?.user.fullName || 'سیستم' : undefined) : prev.archivedBy,
+    archiveReason: archiveChanging ? (patch.isArchived ? archiveReason : undefined) : prev.archiveReason,
     updatedAt: new Date().toISOString(),
   };
 
@@ -2083,7 +2154,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
     contact.portalAccount?.portalUserId === customerKey
   );
   if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
-  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  if (!matches.length || matches[0].isArchived) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
   const contactId = matches[0].id;
   try {
     const data = await transaction(async client => {
@@ -2093,6 +2164,9 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
       );
       if (!config.rows.length) return { customerKey, records: [], total: 0 };
       const binding = String(config.rows[0].source_binding);
+      const identity=await readDocumentPartyMap(client,binding,[contactId]);
+      const partyRef=[...identity.keys()][0];
+      if(identity.size!==1)return {customerKey,records:[],total:0};
       const docs = await client.query(`
         SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
                d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
@@ -2108,10 +2182,11 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
          AND currency.external_id=d.currency_ref
         WHERE q.source_binding=$1 AND q.contact_id=$2
           AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
-          AND d.closed IS NOT TRUE
+          AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL
+          AND q.source_fingerprint IS DISTINCT FROM 'missing_from_source' AND d.customer_party_ref::text=$3
         ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
         LIMIT 200
-      `, [binding, contactId]);
+      `, [binding, contactId,partyRef]);
       const ids = docs.rows.map((row:any) => Number(row.external_document_id))
         .filter((id:number) => Number.isSafeInteger(id) && id > 0);
       const itemRows = ids.length ? await client.query(`
@@ -2179,23 +2254,26 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', req
     contact.portalAccount?.portalUserId === customerKey
   );
   if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
-  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  if (!matches.length || matches[0].isArchived) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
   try {
     const result = await transaction(async client => {
       const config = await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
       if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
       const binding = String(config.rows[0].source_binding);
+      const identity=await readDocumentPartyMap(client,binding,[matches[0].id]);
+      const partyRef=[...identity.keys()][0];
+      if(identity.size!==1)return {error:'NOT_PUBLISHED' as const};
       const updated = await client.query(`
         UPDATE crm.sepidyar_v1_proforma_delivery
         SET status='viewed',viewed_at=COALESCE(viewed_at,now()),updated_at=now()
-        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND status='sent'
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND status='sent' AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
           AND EXISTS (
             SELECT 1 FROM crm.sepidyar_v1_sales_documents d
             WHERE d.source_binding=$1 AND d.resource='quotations'
-              AND d.external_id=$2 AND d.closed IS NOT TRUE
+              AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$4
           )
         RETURNING status
-      `, [binding, externalId, matches[0].id]);
+      `, [binding, externalId, matches[0].id,partyRef]);
       if (updated.rowCount) {
         await client.query(`
           INSERT INTO crm.sepidyar_v1_proforma_delivery_events
@@ -2206,8 +2284,9 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', req
       }
       const existing = await client.query(`
         SELECT status FROM crm.sepidyar_v1_proforma_delivery
-        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
-      `, [binding, externalId, matches[0].id]);
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
+          AND EXISTS(SELECT 1 FROM crm.sepidyar_v1_sales_documents d WHERE d.source_binding=$1 AND d.resource='quotations' AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$4)
+      `, [binding, externalId, matches[0].id,partyRef]);
       if (existing.rows[0]?.status === 'viewed') return { error: null as null, status: 'viewed', deduplicated: true };
       return { error: 'NOT_PUBLISHED' as const };
     });
@@ -2235,7 +2314,7 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
     contact.portalAccount?.portalUserId === customerKey
   );
   if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
-  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  if (!matches.length || matches[0].isArchived) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
   const contactId = matches[0].id;
   const nextStatus = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'revision_requested';
   const eventType = nextStatus;
@@ -2246,23 +2325,27 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
       );
       if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
       const binding = String(config.rows[0].source_binding);
+      const identity=await readDocumentPartyMap(client,binding,[contactId]);
+      const partyRef=[...identity.keys()][0];
+      if(identity.size!==1)return {error:'NOT_FOUND_OR_NOT_SENT' as const};
       const updated = await client.query(`
         UPDATE crm.sepidyar_v1_proforma_delivery
         SET status=$4,customer_action=$4,customer_action_at=now(),customer_note=$5,updated_at=now()
         WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
-          AND status IN ('sent','viewed')
+          AND status IN ('sent','viewed') AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
           AND EXISTS (
             SELECT 1 FROM crm.sepidyar_v1_sales_documents d
             WHERE d.source_binding=$1 AND d.resource='quotations'
-              AND d.external_id=$2 AND d.closed IS NOT TRUE
+              AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$6
           )
         RETURNING status
-      `, [binding, externalId, contactId, nextStatus, note || null]);
+      `, [binding, externalId, contactId, nextStatus, note || null,partyRef]);
       if (!updated.rowCount) {
         const existing = await client.query(`
           SELECT status FROM crm.sepidyar_v1_proforma_delivery
-          WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
-        `, [binding, externalId, contactId]);
+          WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
+            AND EXISTS(SELECT 1 FROM crm.sepidyar_v1_sales_documents d WHERE d.source_binding=$1 AND d.resource='quotations' AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$4)
+        `, [binding, externalId, contactId,partyRef]);
         if (existing.rows[0]?.status === nextStatus) {
           return { error: null as null, status: nextStatus, deduplicated: true };
         }
@@ -3161,6 +3244,10 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
   const proforma = db.proformas.find((p) => p.id === id);
   if (!proforma) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
 
+  if (!['inquiry_new','proforma_draft','draft'].includes(proforma.status) || db.orders.some(o=>o.proformaId===proforma.id&&o.status!=='cancelled')) return res.status(409).json({ok:false,code:'PROFORMA_SEND_STATE_INVALID',error:'فقط پیش‌نویس بدون سفارش قابل ارسال است؛ برای اصلاح سند ارسال‌شده نسخه جدید بسازید.'});
+  if (!['IRR','TOMAN'].includes(proforma.currency)) return res.status(409).json({ok:false,code:'PROFORMA_CURRENCY_UNKNOWN',error:'واحد پول پیش‌فاکتور مشخص نیست.'});
+  if (proforma.source==='website_sanatpish'&&!proforma.externalInquiryId&&!proforma.externalId) return res.status(409).json({ok:false,code:'WEBSITE_INQUIRY_LINK_REQUIRED',error:'شناسه درخواست سایت ثبت نشده است.'});
+  const quotedContent=JSON.stringify([proforma.items,proforma.currency,proforma.payableAmount,proforma.contactId,proforma.notes,proforma.externalInquiryId]);
   if (proforma.items.length === 0) {
     return res.status(400).json({ ok: false, error: 'حداقل یک ردیف کالا برای ارسال پیش‌فاکتور لازم است.' });
   }
@@ -3176,7 +3263,7 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
   if(!sourceGate.ok)return res.status(409).json(sourceGate);
 
   let siteSubmission: { hadConflict: boolean; remoteData: any; submittedRevision: number } | null = null;
-  if (proforma.externalInquiryId || proforma.externalId) {
+  if (proforma.source==='website_sanatpish' && (proforma.externalInquiryId || proforma.externalId)) {
     try {
       siteSubmission = await submitInquiryResponse(id);
     } catch (err: any) {
@@ -3199,11 +3286,14 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
       : new Date(serverIssueTime + 24 * 60 * 60 * 1000).toISOString();
 
   let updated: ProformaRecord | null = null;
-  crmRepo.update((d) => {
+  await crmRepo.update((d) => {
     const idx = d.proformas.findIndex((p) => p.id === id);
     if (idx < 0) return;
+    const current=d.proformas[idx];
+    if(!['inquiry_new','proforma_draft','draft'].includes(current.status)||d.orders.some(o=>o.proformaId===id&&o.status!=='cancelled')||JSON.stringify([current.items,current.currency,current.payableAmount,current.contactId,current.notes,current.externalInquiryId])!==quotedContent)return;
     d.proformas[idx].status = 'proforma_sent';
     d.proformas[idx].priceValidityDate = exactValidityDeadline;
+    d.proformas[idx].validUntilJalali = formatJalaliDate(new Date(exactValidityDeadline));
     d.proformas[idx].validityDays = 1;
     d.proformas[idx].sentAt = formatPersianDateTime();
     d.proformas[idx].updatedAt = new Date().toISOString();
@@ -3231,7 +3321,7 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
     updated = d.proformas[idx];
   });
 
-  if (!updated) return res.status(500).json({ ok: false, error: 'خطا در به‌روزرسانی پیش‌فاکتور.' });
+  if (!updated) return res.status(409).json({ ok:false,code:'PROFORMA_CHANGED_DURING_SEND',error:'سند همزمان تغییر کرده است؛ پیش از ارسال مجدد وضعیت پاسخ ثبت‌شده سایت را بررسی کنید.' });
 
   upsertLinkedDealForProforma(updated, 'pricing', 'Pending');
   const websitePayload = buildWebsiteProformaPayload(updated);
@@ -3297,6 +3387,10 @@ function handleCustomerProformaAction(
   }
   if (!['proforma_sent', 'customer_approved', 'revision_requested'].includes(proforma.status)) {
     return { statusCode: 409, body: { ok: false, code: 'PROFORMA_DECISION_NOT_ALLOWED', error: 'وضعیت فعلی پیش‌فاکتور اجازه ثبت تصمیم جدید مشتری را نمی‌دهد.' } };
+  }
+  // Expired proformas cannot be approved.
+  if (action === 'approve' && isProformaExpired(proforma)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_EXPIRED', error: 'پیش‌فاکتور منقضی شده است؛ امکان تایید وجود ندارد.' } };
   }
 
   let updated: ProformaRecord | null = null;
@@ -3435,6 +3529,10 @@ async function handlePaymentConfirmation(
   }
   if (proforma.status === 'final_invoice_issued') {
     return { statusCode: 409, body: { ok: false, code: 'PAYMENT_AFTER_FINAL_INVOICE', error: 'پس از صدور فاکتور نهایی، پرداخت جدید روی این پیش‌فاکتور پذیرفته نمی‌شود.' } };
+  }
+  // Expired proformas cannot be paid.
+  if (isProformaExpired(proforma)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_EXPIRED', error: 'پیش‌فاکتور منقضی شده است؛ امکان پرداخت وجود ندارد.' } };
   }
 
   const contact = proforma.contactId

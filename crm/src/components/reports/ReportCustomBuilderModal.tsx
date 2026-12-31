@@ -49,22 +49,22 @@ export default function ReportCustomBuilderModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs font-sans text-right" dir="rtl">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-crm-g900/60 backdrop-blur-xs font-sans text-right" dir="rtl">
+      <div className="bg-white rounded-2xl shadow-2xl border border-crm-g200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="px-6 py-4 border-b border-crm-g200 flex items-center justify-between bg-crm-g50/80">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-[#009688] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-crm-brand-soft text-[#E56B1E] flex items-center justify-center">
               <PlusCircle className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-black text-slate-900 text-sm">ایجاد گزارش سفارشی جدید</h3>
-              <p className="text-[11px] text-slate-500">طراحی و ساخت گزارش اختصاصی مطابق فیلدها و سنجه‌های دیدار</p>
+              <h3 className="font-black text-crm-g900 text-sm">ایجاد گزارش سفارشی جدید</h3>
+              <p className="text-[11px] text-crm-g500">طراحی و ساخت گزارش اختصاصی مطابق فیلدها و سنجه‌های دیدار</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg text-crm-g400 hover:text-crm-g700 hover:bg-crm-g200/60 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -73,8 +73,8 @@ export default function ReportCustomBuilderModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
           {/* 1. نام گزارش */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1">
-              عنوان گزارش <span className="text-rose-500">*</span>
+            <label className="block text-crm-g700 font-bold mb-1">
+              عنوان گزارش <span className="text-crm-danger">*</span>
             </label>
             <input
               type="text"
@@ -82,13 +82,13 @@ export default function ReportCustomBuilderModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="مثال: گزارش فروش به تفکیک شیوه آشنایی و مرحله"
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-[#009688] focus:bg-white transition-all text-xs"
+              className="w-full bg-crm-g50 border border-crm-g200 rounded-lg px-3 py-2 text-crm-g900 focus:outline-none focus:border-[#E56B1E] focus:bg-white transition-all text-xs"
             />
           </div>
 
           {/* 2. موضوع گزارش */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1">موضوع اصلی داده‌ها</label>
+            <label className="block text-crm-g700 font-bold mb-1">موضوع اصلی داده‌ها</label>
             <div className="grid grid-cols-2 gap-2">
               {[
                 { id: 'deals', label: 'معاملات و فروش' },
@@ -102,8 +102,8 @@ export default function ReportCustomBuilderModal({
                   onClick={() => setEntity(item.id as any)}
                   className={`p-2.5 rounded-lg border text-right font-medium transition-all cursor-pointer ${
                     entity === item.id
-                      ? 'bg-teal-50 border-[#009688] text-[#009688] font-bold shadow-2xs'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      ? 'bg-crm-brand-soft border-[#E56B1E] text-[#E56B1E] font-bold shadow-2xs'
+                      : 'bg-white border-crm-g200 text-crm-g700 hover:bg-crm-g50'
                   }`}
                 >
                   {item.label}
@@ -114,11 +114,11 @@ export default function ReportCustomBuilderModal({
 
           {/* 3. دسته‌بندی بر اساس */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1">دسته‌بندی و گروه‌بندی بر اساس</label>
+            <label className="block text-crm-g700 font-bold mb-1">دسته‌بندی و گروه‌بندی بر اساس</label>
             <select
               value={groupBy}
               onChange={(e) => setGroupBy(e.target.value as any)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 font-medium focus:outline-none focus:border-[#009688]"
+              className="w-full bg-crm-g50 border border-crm-g200 rounded-lg px-3 py-2 text-crm-g800 font-medium focus:outline-none focus:border-[#E56B1E]"
             >
               <option value="stage">مراحل کاریز فروش</option>
               <option value="owner">کارشناس و مسئول فروش</option>
@@ -130,7 +130,7 @@ export default function ReportCustomBuilderModal({
 
           {/* 4. سنجه محاسباتی */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1">سنجه و شاخص محاسبه</label>
+            <label className="block text-crm-g700 font-bold mb-1">سنجه و شاخص محاسبه</label>
             <div className="grid grid-cols-3 gap-2">
               {[
                 { id: 'amount', label: 'مجموع ارزش ریالی' },
@@ -143,8 +143,8 @@ export default function ReportCustomBuilderModal({
                   onClick={() => setMetric(m.id as any)}
                   className={`py-2 px-2 rounded-lg border text-center transition-all cursor-pointer font-medium ${
                     metric === m.id
-                      ? 'bg-teal-50 border-[#009688] text-[#009688] font-bold'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'bg-crm-brand-soft border-[#E56B1E] text-[#E56B1E] font-bold'
+                      : 'bg-white border-crm-g200 text-crm-g600 hover:bg-crm-g50'
                   }`}
                 >
                   {m.label}
@@ -155,7 +155,7 @@ export default function ReportCustomBuilderModal({
 
           {/* 5. نوع نمودار پیش‌فرض */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1">نوع نمایش بصری پیش‌فرض</label>
+            <label className="block text-crm-g700 font-bold mb-1">نوع نمایش بصری پیش‌فرض</label>
             <div className="grid grid-cols-4 gap-2">
               {[
                 { id: 'bar', label: 'ستونی', icon: BarChart3 },
@@ -171,8 +171,8 @@ export default function ReportCustomBuilderModal({
                     onClick={() => setChartType(c.id as any)}
                     className={`py-2 px-2 rounded-lg border flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
                       chartType === c.id
-                        ? 'bg-teal-50 border-[#009688] text-[#009688] font-bold'
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        ? 'bg-crm-brand-soft border-[#E56B1E] text-[#E56B1E] font-bold'
+                        : 'bg-white border-crm-g200 text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -184,17 +184,17 @@ export default function ReportCustomBuilderModal({
           </div>
 
           {/* Actions */}
-          <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-2.5">
+          <div className="pt-4 border-t border-crm-g200 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-crm-g100 hover:bg-crm-g200 text-crm-g700 font-bold cursor-pointer"
             >
               انصراف
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-lg bg-[#009688] hover:bg-[#00796b] text-white font-bold transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+              className="px-5 py-2 rounded-lg bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>ایجاد و مشاهده گزارش</span>

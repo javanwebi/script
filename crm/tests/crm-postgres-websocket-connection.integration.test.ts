@@ -27,6 +27,9 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
   const userId = 'user-ws-' + crypto.randomUUID();
   const sessionId = 'sess-ws-' + crypto.randomUUID();
   try {
+    // The adopted runtime snapshot requires its singleton configuration rows; seed them (idempotent).
+    const { seedRuntimeSingletons } = await import('./support/seed-runtime-singletons.ts');
+    await seedRuntimeSingletons(database());
     const { generateSessionToken, hashPassword } = await import('../server/security.ts');
     const { plaintext: sessionToken, tokenHash } = generateSessionToken();
     const now = new Date().toISOString();

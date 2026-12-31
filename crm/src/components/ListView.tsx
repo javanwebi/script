@@ -94,20 +94,20 @@ export default function ListView({
     <div className="flex-1 bg-[#f4f6f8] min-h-screen p-3 sm:p-5 select-none font-sans text-right" dir="rtl">
       <div className="max-w-7xl mx-auto space-y-3">
         {/* Top Filter Bar (Image 1) */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-700">
+        <div className="bg-white border border-crm-g200 rounded-lg p-3 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-crm-g700">
             {/* Pipeline Selector Dropdown */}
             <div className="relative">
               <select
                 value={selectedPipelineFilter}
                 onChange={(e) => setSelectedPipelineFilter(e.target.value)}
-                className="appearance-none bg-slate-50 border border-slate-300 hover:border-slate-400 rounded-md py-1.5 pr-3 pl-8 text-xs font-medium text-slate-800 cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
+                className="appearance-none bg-crm-g50 border border-crm-g300 hover:border-crm-g400 rounded-md py-1.5 pr-3 pl-8 text-xs font-medium text-crm-g800 cursor-pointer focus:outline-none focus:ring-1 focus:ring-crm-brand"
               >
                 <option value="all">همه کاریزها</option>
                 <option value="pipeline-site">کاریز سایت</option>
                 <option value="pipeline-sms">کاریز پیامکی</option>
               </select>
-              <ChevronDown className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+              <ChevronDown className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-crm-g500 pointer-events-none" />
             </div>
 
             {/* Search Input */}
@@ -117,19 +117,19 @@ export default function ListView({
                 placeholder="جستجو کنید"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-md py-1.5 pr-8 pl-3 text-xs placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 transition-colors"
+                className="w-full bg-crm-g50 border border-crm-g300 rounded-md py-1.5 pr-8 pl-3 text-xs placeholder:text-crm-g400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-crm-brand focus:border-crm-brand transition-colors"
               />
-              <Search className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-crm-g400" />
             </div>
 
             {/* Product Group Dropdown */}
             <div className="relative">
               <button
                 type="button"
-                className="flex items-center gap-2 bg-slate-50 border border-slate-300 hover:border-slate-400 rounded-md py-1.5 px-3 text-xs font-medium text-slate-700 cursor-pointer"
+                className="flex items-center gap-2 bg-crm-g50 border border-crm-g300 hover:border-crm-g400 rounded-md py-1.5 px-3 text-xs font-medium text-crm-g700 cursor-pointer"
               >
                 <span>گروه محصول</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                <ChevronDown className="w-3.5 h-3.5 text-crm-g500" />
               </button>
             </div>
 
@@ -137,19 +137,19 @@ export default function ListView({
             <div className="relative">
               <button
                 type="button"
-                className="flex items-center gap-2 bg-slate-50 border border-slate-300 hover:border-slate-400 rounded-md py-1.5 px-3 text-xs font-medium text-slate-700 cursor-pointer"
+                className="flex items-center gap-2 bg-crm-g50 border border-crm-g300 hover:border-crm-g400 rounded-md py-1.5 px-3 text-xs font-medium text-crm-g700 cursor-pointer"
               >
                 <span>همه گروه‌های شخص/شرکت</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                <ChevronDown className="w-3.5 h-3.5 text-crm-g500" />
               </button>
             </div>
 
             {/* Extra Fields Button */}
             <button
               type="button"
-              className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 hover:border-slate-400 rounded-md py-1.5 px-3 text-xs font-medium text-slate-700 cursor-pointer"
+              className="flex items-center gap-1.5 bg-crm-g50 border border-crm-g300 hover:border-crm-g400 rounded-md py-1.5 px-3 text-xs font-medium text-crm-g700 cursor-pointer"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-crm-g500" />
               <span>فیلدهای اضافی</span>
             </button>
 
@@ -158,7 +158,7 @@ export default function ListView({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="flex items-center gap-1 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100/80 border border-red-200 rounded-md py-1.5 px-3 text-xs font-semibold cursor-pointer transition-colors mr-auto"
+                className="flex items-center gap-1 text-crm-danger hover:text-crm-danger bg-crm-danger-soft hover:bg-crm-danger-soft/80 border border-crm-danger-soft rounded-md py-1.5 px-3 text-xs font-semibold cursor-pointer transition-colors mr-auto"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>حذف فیلتر</span>
@@ -168,63 +168,63 @@ export default function ListView({
         </div>
 
         {/* Metric Summary Bar (Image 1: Grey bar with stat dividers) */}
-        <div className="bg-[#e9edf2] border border-slate-300 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between text-xs text-slate-700 shadow-2xs">
+        <div className="bg-[#e9edf2] border border-crm-g300 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between text-xs text-crm-g700 shadow-2xs">
           <div className="flex items-center gap-4 flex-wrap">
-            <div className="flex items-center gap-1 font-bold text-slate-800">
-              <Filter className="w-3.5 h-3.5 text-slate-600" />
+            <div className="flex items-center gap-1 font-bold text-crm-g800">
+              <Filter className="w-3.5 h-3.5 text-crm-g600" />
               <span>فیلتر</span>
             </div>
 
-            <div className="h-4 w-px bg-slate-300 hidden sm:block" />
+            <div className="h-4 w-px bg-crm-g300 hidden sm:block" />
 
             {/* 3 معامله جاری (0) */}
             <button
               onClick={() => setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')}
-              className={`hover:text-teal-800 cursor-pointer transition-colors ${
-                statusFilter === 'pending' ? 'font-bold text-teal-800 underline underline-offset-4' : ''
+              className={`hover:text-crm-brand-hover cursor-pointer transition-colors ${
+                statusFilter === 'pending' ? 'font-bold text-crm-brand-hover underline underline-offset-4' : ''
               }`}
             >
               <span>{toPersianDigits(activeDeals.length)} معامله جاری</span>{' '}
-              <span className="text-slate-500">({toPersianDigits(activeVolume)})</span>
+              <span className="text-crm-g500">({toPersianDigits(activeVolume)})</span>
             </button>
 
-            <div className="h-4 w-px bg-slate-300 hidden sm:block" />
+            <div className="h-4 w-px bg-crm-g300 hidden sm:block" />
 
             {/* 0 معامله ناموفق (0) */}
             <button
               onClick={() => setStatusFilter(statusFilter === 'lost' ? 'all' : 'lost')}
-              className={`hover:text-red-800 cursor-pointer transition-colors ${
-                statusFilter === 'lost' ? 'font-bold text-red-800 underline underline-offset-4' : ''
+              className={`hover:text-crm-danger cursor-pointer transition-colors ${
+                statusFilter === 'lost' ? 'font-bold text-crm-danger underline underline-offset-4' : ''
               }`}
             >
               <span>{toPersianDigits(lostDeals.length)} معامله ناموفق</span>{' '}
-              <span className="text-slate-500">({toPersianDigits(lostVolume)})</span>
+              <span className="text-crm-g500">({toPersianDigits(lostVolume)})</span>
             </button>
 
-            <div className="h-4 w-px bg-slate-300 hidden sm:block" />
+            <div className="h-4 w-px bg-crm-g300 hidden sm:block" />
 
             {/* 1 معامله موفق (187,500,000) */}
             <button
               onClick={() => setStatusFilter(statusFilter === 'won' ? 'all' : 'won')}
-              className={`hover:text-emerald-800 cursor-pointer transition-colors ${
-                statusFilter === 'won' ? 'font-bold text-emerald-800 underline underline-offset-4' : ''
+              className={`hover:text-crm-success cursor-pointer transition-colors ${
+                statusFilter === 'won' ? 'font-bold text-crm-success underline underline-offset-4' : ''
               }`}
             >
-              <span className="text-emerald-700 font-bold">{toPersianDigits(wonDeals.length)} معامله موفق</span>{' '}
-              <span className="text-emerald-800 font-medium">({toPersianDigits(formatIRR(wonVolume))})</span>
+              <span className="text-crm-success font-bold">{toPersianDigits(wonDeals.length)} معامله موفق</span>{' '}
+              <span className="text-crm-success font-medium">({toPersianDigits(formatIRR(wonVolume))})</span>
             </button>
 
-            <div className="h-4 w-px bg-slate-300 hidden sm:block" />
+            <div className="h-4 w-px bg-crm-g300 hidden sm:block" />
 
             {/* 4 تعداد کل */}
             <button
               onClick={() => setStatusFilter('all')}
-              className={`hover:text-slate-900 cursor-pointer transition-colors ${
-                statusFilter === 'all' ? 'font-bold text-slate-900' : ''
+              className={`hover:text-crm-g900 cursor-pointer transition-colors ${
+                statusFilter === 'all' ? 'font-bold text-crm-g900' : ''
               }`}
             >
               <span>{toPersianDigits(totalCount)} تعداد کل</span>{' '}
-              <span className="text-slate-500">({toPersianDigits(formatIRR(totalVolume))})</span>
+              <span className="text-crm-g500">({toPersianDigits(formatIRR(totalVolume))})</span>
             </button>
           </div>
         </div>
@@ -234,7 +234,7 @@ export default function ListView({
           <div className="flex items-center gap-2">
             <button
               onClick={onOpenAddDeal}
-              className="flex items-center gap-1.5 bg-[#0da574] hover:bg-[#0b8a61] text-white px-3.5 py-1.5 rounded-md text-xs font-bold transition-all shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 bg-[#2F7D57] hover:bg-[#0b8a61] text-white px-3.5 py-1.5 rounded-md text-xs font-bold transition-all shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>افزودن معامله</span>
@@ -242,21 +242,21 @@ export default function ListView({
 
             <button
               onClick={() => setStatusFilter(statusFilter === 'all' ? 'pending' : 'all')}
-              className="flex items-center gap-1.5 bg-white border border-slate-300 hover:border-slate-400 text-slate-700 px-3 py-1.5 rounded-md text-xs font-medium transition-colors shadow-2xs cursor-pointer"
+              className="flex items-center gap-1.5 bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g700 px-3 py-1.5 rounded-md text-xs font-medium transition-colors shadow-2xs cursor-pointer"
             >
-              <Filter className="w-3.5 h-3.5 text-slate-500" />
+              <Filter className="w-3.5 h-3.5 text-crm-g500" />
               <span>فیلتر معاملات</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-4 text-xs text-slate-500">
-            <span className="hover:text-teal-700 cursor-pointer text-slate-600 underline underline-offset-2">
+          <div className="flex items-center gap-4 text-xs text-crm-g500">
+            <span className="hover:text-crm-brand-hover cursor-pointer text-crm-g600 underline underline-offset-2">
               رفتن به لیست جدید
             </span>
 
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-md px-2.5 py-1 text-xs">
-              <span className="font-mono text-slate-700">{toPersianDigits('1 از 1')}</span>
-              <ArrowUpDown className="w-3 h-3 text-slate-400 cursor-pointer hover:text-slate-600" />
+            <div className="flex items-center gap-1.5 bg-white border border-crm-g200 rounded-md px-2.5 py-1 text-xs">
+              <span className="font-mono text-crm-g700">{toPersianDigits('1 از 1')}</span>
+              <ArrowUpDown className="w-3 h-3 text-crm-g400 cursor-pointer hover:text-crm-g600" />
             </div>
           </div>
         </div>
@@ -264,7 +264,7 @@ export default function ListView({
         {/* Deal Cards List (Directly replicating Image 1) */}
         <div className="space-y-2.5">
           {filteredDeals.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-slate-400 text-xs">
+            <div className="bg-white border border-crm-g200 rounded-lg p-10 text-center text-crm-g400 text-xs">
               هیچ معامله‌ای با فیلترهای انتخابی یافت نشد.
             </div>
           ) : (
@@ -277,7 +277,7 @@ export default function ListView({
                 <div
                   key={deal.id}
                   onClick={() => onDealClick(deal)}
-                  className="bg-white border border-slate-200 hover:border-slate-300 rounded-lg p-4 shadow-2xs transition-all hover:shadow-xs cursor-pointer group relative"
+                  className="bg-white border border-crm-g200 hover:border-crm-g300 rounded-lg p-4 shadow-2xs transition-all hover:shadow-xs cursor-pointer group relative"
                 >
                   <div className="flex items-start justify-between gap-4">
                     {/* Right side: Icon + Title + Pipeline/Stage info + Logs/Conversations */}
@@ -285,12 +285,12 @@ export default function ListView({
                       {/* Status Icon matching Image 1: Yellow pending ring vs Green won check */}
                       <div className="mt-0.5 shrink-0">
                         {isWon ? (
-                          <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-2xs">
-                            <CheckCircle2 className="w-5 h-5 fill-emerald-600 text-white" />
+                          <div className="w-7 h-7 rounded-full bg-crm-success-soft text-crm-success flex items-center justify-center shadow-2xs">
+                            <CheckCircle2 className="w-5 h-5 fill-crm-success text-white" />
                           </div>
                         ) : (
-                          <div className="w-7 h-7 rounded-full border-2 border-amber-400 flex items-center justify-center bg-amber-50/50">
-                            <div className="w-2 h-2 rounded-full bg-amber-500" />
+                          <div className="w-7 h-7 rounded-full border-2 border-crm-warning flex items-center justify-center bg-crm-warning-soft/50">
+                            <div className="w-2 h-2 rounded-full bg-crm-warning" />
                           </div>
                         )}
                       </div>
@@ -299,7 +299,7 @@ export default function ListView({
                       <div className="space-y-1.5 flex-1 min-w-0">
                         {/* Title and Pipeline Stage */}
                         <div className="flex items-center gap-2.5 flex-wrap">
-                          <h3 className="font-bold text-sm text-slate-900 group-hover:text-teal-700 transition-colors">
+                          <h3 className="font-bold text-sm text-crm-g900 group-hover:text-crm-brand-hover transition-colors">
                             {deal.title}
                           </h3>
 
@@ -309,61 +309,61 @@ export default function ListView({
                               e.stopPropagation();
                               if (onOpenEditPipeline) onOpenEditPipeline();
                             }}
-                            className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2 py-0.5 rounded transition-colors"
+                            className="inline-flex items-center gap-1.5 text-[11px] text-crm-g600 bg-crm-g100 hover:bg-crm-g200 border border-crm-g200 px-2 py-0.5 rounded transition-colors"
                           >
-                            <span className="font-medium text-slate-700">
+                            <span className="font-medium text-crm-g700">
                               {deal.pipelineName || (deal.pipelineId?.includes('sms') ? 'کاریز پیامکی' : 'کاریز سایت')}
                             </span>
-                            <Edit2 className="w-2.5 h-2.5 text-slate-500" />
-                            <span className="text-slate-400">/</span>
-                            <span className="text-slate-800 font-semibold">{deal.stageName || 'مذاکره اولیه'}</span>
+                            <Edit2 className="w-2.5 h-2.5 text-crm-g500" />
+                            <span className="text-crm-g400">/</span>
+                            <span className="text-crm-g800 font-semibold">{deal.stageName || 'مذاکره اولیه'}</span>
                           </div>
                         </div>
 
                         {/* Additional info / Bot conversation (Matches Image 1 exactly!) */}
                         {deal.title.includes('حسین') && !deal.title.includes('طلبه') ? (
                           /* Deal 2: Bot Chat logs */
-                          <div className="mt-2 space-y-1 text-xs text-slate-600">
-                            <div className="text-[11px] font-semibold text-slate-700">
+                          <div className="mt-2 space-y-1 text-xs text-crm-g600">
+                            <div className="text-[11px] font-semibold text-crm-g700">
                               مرحله ربات: ثبت سفارش
                             </div>
-                            <div className="text-[11px] text-slate-600">
+                            <div className="text-[11px] text-crm-g600">
                               نام: سید حسین
                             </div>
 
                             {/* Collapsible/Full Robot Chat logs */}
-                            <div className="space-y-1 bg-slate-50 border border-slate-200/80 rounded-md p-2.5 mt-1 font-sans leading-relaxed text-[11px] text-slate-700">
+                            <div className="space-y-1 bg-crm-g50 border border-crm-g200/80 rounded-md p-2.5 mt-1 font-sans leading-relaxed text-[11px] text-crm-g700">
                               <p>ربات: سلام وقت بخیر 🌱 چند روز پیش مشاوره‌ای باهم داشتیم؛ خواستم ببینم به نتیجه رسیدید؟ اگر سوالی دارید در خدمتم. برای دریافت</p>
                               <p>ربات: سلام عزیز 👋 درخواست جدید شما («معامله لبیس») ثبت شد ✅ برای مشاوره و دریافت لیست قیمت، همین‌جا در خدمتیم 🙏</p>
                               <p>ربات: سلام عزیز 👋 درخواست جدید شما («معامله حسین») ثبت شد ✅ 🖼 کاتالوگ کامل محصولات: latifan.com برای ثبت سفارش همین‌جا می‌تو</p>
-                              <p className="text-slate-500">محصولات: latifan.com برای ثبت سفارش همین‌جا می‌تو</p>
+                              <p className="text-crm-g500">محصولات: latifan.com برای ثبت سفارش همین‌جا می‌تو</p>
                               <p>ربات: سلام 🙂 کاتالوگ ما را دیدید؟ 🖼 latifan.com برای مشاوره یا ثبت سفارش، همین‌جا در خدمتم 🙏</p>
                             </div>
 
-                            <div className="text-[11px] text-slate-400 pt-1">
+                            <div className="text-[11px] text-crm-g400 pt-1">
                               ایجاد شده در تاریخ {deal.createdAt || 'امروز'} توسط {deal.creator || deal.owner || 'مدیر سیستم'} با {deal.customerName}
                             </div>
                           </div>
                         ) : deal.amount > 0 ? (
                           /* Deal 3: Products Won Deal */
-                          <div className="mt-1 space-y-0.5 text-xs text-slate-600">
-                            <div className="text-[11px] text-slate-700">
+                          <div className="mt-1 space-y-0.5 text-xs text-crm-g600">
+                            <div className="text-[11px] text-crm-g700">
                               محصولات: حوله یکبار مصرف فست درای-
                             </div>
-                            <div className="text-[11px] text-teal-800 font-medium">
+                            <div className="text-[11px] text-crm-brand-hover font-medium">
                               مرحله ربات: در انتظار تایید حسابداری
                             </div>
-                            <div className="text-[11px] text-slate-400 pt-0.5">
+                            <div className="text-[11px] text-crm-g400 pt-0.5">
                               ایجاد شده در تاریخ {deal.createdAt || 'امروز'} توسط {deal.creator || deal.owner || 'مدیر سیستم'} با {deal.customerName}
                             </div>
                           </div>
                         ) : (
                           /* Deal 1: Basic Site Deal */
-                          <div className="mt-1 space-y-0.5 text-xs text-slate-500">
-                            <div className="text-[11px] text-slate-500">
+                          <div className="mt-1 space-y-0.5 text-xs text-crm-g500">
+                            <div className="text-[11px] text-crm-g500">
                               ایجاد شده در تاریخ یک‌شنبه ۲۲ شهریور ۱۴۰۵، ساعت ۱۰:۴۳
                             </div>
-                            <div className="text-[11px] text-slate-600">
+                            <div className="text-[11px] text-crm-g600">
                               توسط {deal.creator || deal.owner || 'مدیر سیستم'} با {deal.customerName}
                             </div>
                           </div>
@@ -375,7 +375,7 @@ export default function ListView({
                     <div className="text-left shrink-0 self-center">
                       <div
                         className={`text-sm sm:text-base font-extrabold font-mono ${
-                          isWon ? 'text-emerald-600' : 'text-slate-700'
+                          isWon ? 'text-crm-success' : 'text-crm-g700'
                         }`}
                       >
                         {formatIRR(deal.amount)}

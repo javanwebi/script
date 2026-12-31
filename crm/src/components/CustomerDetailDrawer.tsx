@@ -301,35 +301,35 @@ export default function CustomerDetailDrawer({
       : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40" dir="rtl">
-      <div className="w-full max-w-2xl bg-white h-full shadow-2xl border-r border-slate-200 flex flex-col overflow-hidden text-right">
+    <div className="fixed inset-0 z-50 flex justify-end bg-crm-g900/40" dir="rtl">
+      <div className="w-full max-w-2xl bg-white h-full shadow-2xl border-r border-crm-g200 flex flex-col overflow-hidden text-right">
         {/* Top Drawer Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-white">
+        <div className="px-5 py-4 border-b border-crm-g200 flex items-start justify-between gap-3 bg-white">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900 truncate">{contact.name}</h2>
+              <h2 className="text-base font-bold text-crm-g900 truncate">{contact.name}</h2>
               {contact.companyName && (
-                <span className="text-xs text-slate-500 truncate">({contact.companyName})</span>
+                <span className="text-xs text-crm-g500 truncate">({contact.companyName})</span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-crm-g500 tabular-nums">
               <span>کد: {contact.customerCode || '-'}</span>
               {contact.externalId && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono text-[11px] text-slate-700" dir="ltr">
+                  <span className="font-mono text-[11px] text-crm-g700" dir="ltr">
                     {contact.externalId}
                   </span>
                 </>
               )}
               <span aria-hidden="true">·</span>
-              <span className="text-[#00796b] font-semibold">
+              <span className="text-[#CC5C15] font-semibold">
                 گرید {selectedPL?.code || contact.gradeCode || 'E'}
               </span>
               {contact.approvedB2B !== undefined && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className={contact.approvedB2B ? 'text-emerald-700 font-semibold' : 'text-amber-700'}>
+                  <span className={contact.approvedB2B ? 'text-crm-success font-semibold' : 'text-crm-warning'}>
                     B2B: {contact.approvedB2B ? 'تاییدشده' : contact.approvalStatus || 'در انتظار'}
                   </span>
                 </>
@@ -337,7 +337,7 @@ export default function CustomerDetailDrawer({
               {(contact.currentDebt || 0) > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-rose-700 font-semibold">
+                  <span className="text-crm-danger font-semibold">
                     بدهی جاری: {toPersianDigits(formatIRR(contact.currentDebt || 0))}
                   </span>
                 </>
@@ -347,14 +347,14 @@ export default function CustomerDetailDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md cursor-pointer"
+            className="p-1.5 text-crm-g400 hover:text-crm-g700 hover:bg-crm-g100 rounded-md cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-5 bg-slate-50 border-b border-slate-200 flex items-center gap-1 overflow-x-auto">
+        <div className="px-5 bg-crm-g50 border-b border-crm-g200 flex items-center gap-1 overflow-x-auto">
           {[
             { id: 'pricing', label: 'گرید و شرایط پرداخت', icon: CreditCard },
             { id: 'timeline', label: `تایم‌لاین ۳۶۰° و اسناد (${toPersianDigits(timelineEvents.length)})`, icon: Clock },
@@ -371,8 +371,8 @@ export default function CustomerDetailDrawer({
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`px-3.5 py-2.5 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'border-[#009688] text-[#009688] bg-white'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'border-[#E56B1E] text-[#E56B1E] bg-white'
+                    : 'border-transparent text-crm-g600 hover:text-crm-g900'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -387,14 +387,14 @@ export default function CustomerDetailDrawer({
           {/* ================= TAB 1: GRADE & PAYMENT TERMS ================= */}
           {activeTab === 'pricing' && (
             <>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-md text-[11px] text-slate-600 leading-relaxed">
-                <strong className="text-slate-800">خروجی این تنظیمات:</strong> انتخاب گرید و روش پرداخت در اینجا، به‌صورت خودکار قیمت کالاها را در <strong className="text-slate-800">پیش‌فاکتور معاملات CRM</strong> و همچنین در <strong className="text-slate-800">پنل اختصاصی مشتری روی سایت sanatpish.com</strong> تعیین می‌کند.
+              <div className="p-3 bg-crm-g50 border border-crm-g200 rounded-md text-[11px] text-crm-g600 leading-relaxed">
+                <strong className="text-crm-g800">خروجی این تنظیمات:</strong> انتخاب گرید و روش پرداخت در اینجا، به‌صورت خودکار قیمت کالاها را در <strong className="text-crm-g800">پیش‌فاکتور معاملات CRM</strong> و همچنین در <strong className="text-crm-g800">پنل اختصاصی مشتری روی سایت sanatpish.com</strong> تعیین می‌کند.
               </div>
 
               {/* Price List Grade Selector */}
               <div className="space-y-2.5">
-                <label className="font-bold text-slate-800 flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-[#009688]" />
+                <label className="font-bold text-crm-g800 flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 text-[#E56B1E]" />
                   <span>انتخاب لیست قیمت و گرید اختصاصی مشتری</span>
                 </label>
 
@@ -408,19 +408,19 @@ export default function CustomerDetailDrawer({
                         onClick={() => setPriceListId(pl.id)}
                         className={`p-3 rounded-lg border text-right transition-colors cursor-pointer flex items-start justify-between gap-2 ${
                           isSelected
-                            ? 'border-[#009688] bg-teal-50/60'
-                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            ? 'border-[#E56B1E] bg-crm-brand-soft/60'
+                            : 'border-crm-g200 bg-white hover:border-crm-g300'
                         }`}
                       >
                         <div>
-                          <div className="font-bold text-slate-900">
+                          <div className="font-bold text-crm-g900">
                             گرید {pl.code} — {pl.name}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
+                          <div className="text-[11px] text-crm-g500 mt-0.5 line-clamp-1">
                             {pl.description}
                           </div>
                         </div>
-                        <span className="font-mono text-[11px] font-bold text-[#00796b] shrink-0 tabular-nums">
+                        <span className="font-mono text-[11px] font-bold text-[#CC5C15] shrink-0 tabular-nums">
                           {pl.discountPercentFromBase > 0
                             ? `${toPersianDigits(pl.discountPercentFromBase)}٪-`
                             : 'پایه'}
@@ -432,12 +432,12 @@ export default function CustomerDetailDrawer({
               </div>
 
               {/* Payment Methods (Cash / Credit / Check) */}
-              <div className="space-y-3 pt-3 border-t border-slate-200">
+              <div className="space-y-3 pt-3 border-t border-crm-g200">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">
+                  <span className="font-bold text-crm-g800">
                     روش‌های همکاری مالی مجاز (نقدی / اعتباری / چکی)
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-crm-g500">
                     امکان انتخاب یک یا چند روش هم‌زمان
                   </span>
                 </div>
@@ -468,8 +468,8 @@ export default function CustomerDetailDrawer({
                         onClick={() => toggleMethod(m.id)}
                         className={`p-3 rounded-lg border text-right transition-colors cursor-pointer ${
                           active
-                            ? 'border-[#009688] bg-teal-50/50 text-slate-900'
-                            : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                            ? 'border-[#E56B1E] bg-crm-brand-soft/50 text-crm-g900'
+                            : 'border-crm-g200 bg-white text-crm-g500 hover:bg-crm-g50'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -477,14 +477,14 @@ export default function CustomerDetailDrawer({
                           <span
                             className={`w-4 h-4 rounded flex items-center justify-center border ${
                               active
-                                ? 'bg-[#009688] border-[#009688] text-white'
-                                : 'border-slate-300'
+                                ? 'bg-[#E56B1E] border-[#E56B1E] text-white'
+                                : 'border-crm-g300'
                             }`}
                           >
                             {active && <Check className="w-3 h-3" />}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-500 mt-1">{m.desc}</div>
+                        <div className="text-[10px] text-crm-g500 mt-1">{m.desc}</div>
                       </button>
                     );
                   })}
@@ -492,7 +492,7 @@ export default function CustomerDetailDrawer({
 
                 {/* Default Payment Method */}
                 <div className="flex items-center gap-3">
-                  <label className="text-slate-700 font-semibold whitespace-nowrap">
+                  <label className="text-crm-g700 font-semibold whitespace-nowrap">
                     روش پرداخت پیش‌فرض مشتری:
                   </label>
                   <select
@@ -503,7 +503,7 @@ export default function CustomerDetailDrawer({
                         setPaymentProfile((p) => ({ ...p, defaultMethod: method }));
                       }
                     }}
-                    className="border border-slate-300 rounded px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-[#009688]"
+                    className="border border-crm-g300 rounded px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-[#E56B1E]"
                   >
                     {paymentProfile.allowedMethods.length === 0 && <option value="">روش پیش‌فرض ثبت نشده</option>}
                     {paymentProfile.allowedMethods.map((m) => (
@@ -516,10 +516,10 @@ export default function CustomerDetailDrawer({
 
                 {/* Cash Settings */}
                 {paymentProfile.allowedMethods.includes('cash') && (
-                  <div className="p-3.5 rounded-lg border border-slate-200 bg-white space-y-2">
-                    <div className="font-bold text-slate-800">تنظیمات فروش نقدی</div>
+                  <div className="p-3.5 rounded-lg border border-crm-g200 bg-white space-y-2">
+                    <div className="font-bold text-crm-g800">تنظیمات فروش نقدی</div>
                     <div className="grid grid-cols-2 gap-3 items-center">
-                      <label className="text-slate-600">تخفیف تشویقی تسویه نقدی (%):</label>
+                      <label className="text-crm-g600">تخفیف تشویقی تسویه نقدی (%):</label>
                       <input
                         type="number"
                         min="0"
@@ -532,7 +532,7 @@ export default function CustomerDetailDrawer({
                             cashDiscountPercent: Number(e.target.value) || 0,
                           }))
                         }
-                        className="px-3 py-1.5 border border-slate-300 rounded font-mono text-left"
+                        className="px-3 py-1.5 border border-crm-g300 rounded font-mono text-left"
                         dir="ltr"
                       />
                     </div>
@@ -541,17 +541,17 @@ export default function CustomerDetailDrawer({
 
                 {/* Credit Settings */}
                 {paymentProfile.allowedMethods.includes('credit') && (
-                  <div className="p-3.5 rounded-lg border border-slate-200 bg-white space-y-3">
+                  <div className="p-3.5 rounded-lg border border-crm-g200 bg-white space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800">تنظیمات حساب اعتباری</span>
-                      <span className="text-[11px] font-mono tabular-nums text-emerald-700 font-semibold">
+                      <span className="font-bold text-crm-g800">تنظیمات حساب اعتباری</span>
+                      <span className="text-[11px] font-mono tabular-nums text-crm-success font-semibold">
                         اعتبار باقی‌مانده: {toPersianDigits(formatIRR(remainingCredit))} ریال
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">
+                        <label className="block text-[11px] text-crm-g600 mb-1">
                           سقف اعتبار (ریال)
                         </label>
                         <input
@@ -563,12 +563,12 @@ export default function CustomerDetailDrawer({
                               creditLimit: Number(e.target.value) || 0,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                          className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                           dir="ltr"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">
+                        <label className="block text-[11px] text-crm-g600 mb-1">
                           اعتبار مصرف‌شده (ریال)
                         </label>
                         <input
@@ -580,12 +580,12 @@ export default function CustomerDetailDrawer({
                               creditUsed: Number(e.target.value) || 0,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                          className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                           dir="ltr"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">
+                        <label className="block text-[11px] text-crm-g600 mb-1">
                           مهلت تسویه (روز)
                         </label>
                         <input
@@ -597,7 +597,7 @@ export default function CustomerDetailDrawer({
                               creditTermDays: Number(e.target.value) || 0,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                          className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                           dir="ltr"
                         />
                       </div>
@@ -605,19 +605,19 @@ export default function CustomerDetailDrawer({
 
                     {paymentProfile.creditLimit > 0 && (
                       <div className="space-y-1">
-                        <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-2 w-full bg-crm-g100 rounded-full overflow-hidden">
                           <div
                             className={`h-full transition-all ${
                               creditPercent >= 90
-                                ? 'bg-red-600'
+                                ? 'bg-crm-danger'
                                 : creditPercent >= 70
-                                ? 'bg-amber-500'
-                                : 'bg-[#00a86b]'
+                                ? 'bg-crm-warning'
+                                : 'bg-[#2F7D57]'
                             }`}
                             style={{ width: `${creditPercent}%` }}
                           />
                         </div>
-                        <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
+                        <div className="flex justify-between text-[11px] text-crm-g500 tabular-nums">
                           <span>مصرف‌شده: {toPersianDigits(creditPercent)}٪</span>
                           <span>سقف کل: {toPersianDigits(formatIRR(paymentProfile.creditLimit))} ریال</span>
                         </div>
@@ -628,11 +628,11 @@ export default function CustomerDetailDrawer({
 
                 {/* Check Settings */}
                 {paymentProfile.allowedMethods.includes('check') && (
-                  <div className="p-3.5 rounded-lg border border-slate-200 bg-white space-y-3">
-                    <div className="font-bold text-slate-800">تنظیمات همکاری چکی (صیادی)</div>
+                  <div className="p-3.5 rounded-lg border border-crm-g200 bg-white space-y-3">
+                    <div className="font-bold text-crm-g800">تنظیمات همکاری چکی (صیادی)</div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">سقف چک (ریال)</label>
+                        <label className="block text-[11px] text-crm-g600 mb-1">سقف چک (ریال)</label>
                         <input
                           type="number"
                           value={paymentProfile.checkLimit}
@@ -642,12 +642,12 @@ export default function CustomerDetailDrawer({
                               checkLimit: Number(e.target.value) || 0,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                          className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                           dir="ltr"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">حداکثر مدت (روز)</label>
+                        <label className="block text-[11px] text-crm-g600 mb-1">حداکثر مدت (روز)</label>
                         <input
                           type="number"
                           value={paymentProfile.checkMaxDays}
@@ -657,12 +657,12 @@ export default function CustomerDetailDrawer({
                               checkMaxDays: Number(e.target.value) || 0,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                          className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                           dir="ltr"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">تعداد چک جاری</label>
+                        <label className="block text-[11px] text-crm-g600 mb-1">تعداد چک جاری</label>
                         <input
                           type="number"
                           value={paymentProfile.activeChecksCount}
@@ -672,12 +672,12 @@ export default function CustomerDetailDrawer({
                               activeChecksCount: Number(e.target.value) || 0,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                          className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                           dir="ltr"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">جمع چک جاری</label>
+                        <label className="block text-[11px] text-crm-g600 mb-1">جمع چک جاری</label>
                         <input
                           type="number"
                           value={paymentProfile.activeChecksAmount}
@@ -687,7 +687,7 @@ export default function CustomerDetailDrawer({
                               activeChecksAmount: Number(e.target.value) || 0,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                          className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                           dir="ltr"
                         />
                       </div>
@@ -696,7 +696,7 @@ export default function CustomerDetailDrawer({
                 )}
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-crm-g700 mb-1">
                     یادداشت مالی و شرایط خاص مشتری
                   </label>
                   <textarea
@@ -706,7 +706,7 @@ export default function CustomerDetailDrawer({
                       setPaymentProfile((p) => ({ ...p, notes: e.target.value }))
                     }
                     placeholder="توضیحات تایید مدیریت برای اعتبار یا چک..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                   />
                 </div>
               </div>
@@ -716,13 +716,13 @@ export default function CustomerDetailDrawer({
           {/* ================= TAB 2: WEBSITE PORTAL PROVISIONING (sanatpish.com) ================= */}
           {activeTab === 'portal' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-lg border border-slate-200 bg-slate-50 space-y-3">
+              <div className="p-4 rounded-lg border border-crm-g200 bg-crm-g50 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <div className="font-bold text-crm-g900 text-sm flex items-center gap-2">
                       <ShieldCheck
                         className={`w-4 h-4 ${
-                          contact.portalAccount?.enabled ? 'text-emerald-600' : 'text-slate-400'
+                          contact.portalAccount?.enabled ? 'text-crm-success' : 'text-crm-g400'
                         }`}
                       />
                       <span>
@@ -730,7 +730,7 @@ export default function CustomerDetailDrawer({
                         {contact.portalAccount?.enabled ? 'فعال و متصل' : 'هنوز افتتاح نشده'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600 mt-1">
+                    <p className="text-[11px] text-crm-g600 mt-1">
                       با افتتاح پنل از اینجا، سایت React شما از طریق API به لیست قیمت{' '}
                       <strong>گرید {selectedPL?.code || contact.gradeCode}</strong> و شرایط پرداخت این
                       مشتری دسترسی پیدا می‌کند.
@@ -743,7 +743,7 @@ export default function CustomerDetailDrawer({
                         type="button"
                         disabled={isProvisioning}
                         onClick={() => handlePortalAction('activate')}
-                        className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 bg-white border border-crm-g300 hover:bg-crm-g100 text-crm-g700 rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${isProvisioning ? 'animate-spin' : ''}`} />
                         <span>همگام‌سازی مجدد</span>
@@ -752,7 +752,7 @@ export default function CustomerDetailDrawer({
                         type="button"
                         disabled={isProvisioning}
                         onClick={() => handlePortalAction('suspend')}
-                        className="px-3 py-1.5 bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 rounded-md font-semibold cursor-pointer"
+                        className="px-3 py-1.5 bg-crm-danger-soft border border-crm-danger-soft hover:bg-crm-danger-soft text-crm-danger rounded-md font-semibold cursor-pointer"
                       >
                         تعلیق پنل
                       </button>
@@ -762,7 +762,7 @@ export default function CustomerDetailDrawer({
                       type="button"
                       disabled={isProvisioning}
                       onClick={() => handlePortalAction('activate')}
-                      className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold flex items-center gap-2 cursor-pointer shrink-0"
+                      className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-2 cursor-pointer shrink-0"
                     >
                       {isProvisioning ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -774,39 +774,39 @@ export default function CustomerDetailDrawer({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-crm-g200">
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
+                    <label className="block text-[11px] text-crm-g600 mb-1">
                       نام کاربری ورود به سایت (موبایل)
                     </label>
                     <input
                       type="text"
                       value={portalUsername}
                       onChange={(e) => setPortalUsername(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded font-mono text-left"
+                      className="w-full px-3 py-1.5 bg-white border border-crm-g300 rounded font-mono text-left"
                       dir="ltr"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">شناسه پنل سایت</label>
-                    <div className="px-3 py-1.5 bg-white border border-slate-200 rounded font-mono text-left text-slate-700" dir="ltr">
+                    <label className="block text-[11px] text-crm-g600 mb-1">شناسه پنل سایت</label>
+                    <div className="px-3 py-1.5 bg-white border border-crm-g200 rounded font-mono text-left text-crm-g700" dir="ltr">
                       {contact.portalAccount?.portalUserId || 'پس از افتتاح تولید می‌شود'}
                     </div>
                   </div>
                 </div>
 
                 {contact.portalAccount?.inviteUrl && (
-                  <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded p-2.5">
+                  <div className="flex items-center justify-between gap-2 bg-white border border-crm-g200 rounded p-2.5">
                     <div className="min-w-0">
-                      <div className="text-[10px] text-slate-500">لینک دعوت و ورود مستقیم به پنل sanatpish.com:</div>
-                      <div className="font-mono text-[11px] text-slate-800 truncate" dir="ltr">
+                      <div className="text-[10px] text-crm-g500">لینک دعوت و ورود مستقیم به پنل sanatpish.com:</div>
+                      <div className="font-mono text-[11px] text-crm-g800 truncate" dir="ltr">
                         {contact.portalAccount.inviteUrl}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => copyText(contact.portalAccount!.inviteUrl!, 'لینک دعوت پنل')}
-                      className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
+                      className="px-2.5 py-1.5 bg-crm-g100 hover:bg-crm-g200 text-crm-g700 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>کپی لینک</span>
@@ -817,16 +817,16 @@ export default function CustomerDetailDrawer({
 
               {/* Live Customer Portal Preview (What sanatpish.com React renders) */}
               {portalPreview && (
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                    <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                      <ExternalLink className="w-3.5 h-3.5 text-[#009688]" />
+                <div className="border border-crm-g200 rounded-lg overflow-hidden">
+                  <div className="px-4 py-2.5 bg-crm-g50 border-b border-crm-g200 flex items-center justify-between">
+                    <span className="font-bold text-crm-g800 flex items-center gap-1.5">
+                      <ExternalLink className="w-3.5 h-3.5 text-[#E56B1E]" />
                       <span>پیش‌نمایش زنده خروجی API برای سایت sanatpish.com</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowRawJson((v) => !v)}
-                      className="text-[11px] text-[#009688] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                      className="text-[11px] text-[#E56B1E] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Code2 className="w-3.5 h-3.5" />
                       <span>{showRawJson ? 'نمای جدولی' : 'مشاهده JSON واقعی API'}</span>
@@ -835,7 +835,7 @@ export default function CustomerDetailDrawer({
 
                   {showRawJson ? (
                     <pre
-                      className="p-3 bg-slate-900 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-72 text-left"
+                      className="p-3 bg-crm-g900 text-crm-success text-[11px] font-mono overflow-x-auto max-h-72 text-left"
                       dir="ltr"
                     >
                       {JSON.stringify(portalPreview, null, 2)}
@@ -843,15 +843,15 @@ export default function CustomerDetailDrawer({
                   ) : (
                     <div className="p-3.5 space-y-3 bg-white">
                       <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="p-2.5 border border-slate-200 rounded">
-                          <div className="text-[10px] text-slate-500">گرید فعال در سایت</div>
-                          <div className="font-bold text-[#00796b] mt-0.5">
+                        <div className="p-2.5 border border-crm-g200 rounded">
+                          <div className="text-[10px] text-crm-g500">گرید فعال در سایت</div>
+                          <div className="font-bold text-[#CC5C15] mt-0.5">
                             گرید {portalPreview.pricing?.gradeCode}
                           </div>
                         </div>
-                        <div className="p-2.5 border border-slate-200 rounded">
-                          <div className="text-[10px] text-slate-500">روش‌های تسویه مجاز</div>
-                          <div className="font-bold text-slate-800 mt-0.5">
+                        <div className="p-2.5 border border-crm-g200 rounded">
+                          <div className="text-[10px] text-crm-g500">روش‌های تسویه مجاز</div>
+                          <div className="font-bold text-crm-g800 mt-0.5">
                             {(portalPreview.paymentTerms?.allowedMethods || [])
                               .map((m: string) =>
                                 m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'
@@ -859,9 +859,9 @@ export default function CustomerDetailDrawer({
                               .join(' · ')}
                           </div>
                         </div>
-                        <div className="p-2.5 border border-slate-200 rounded">
-                          <div className="text-[10px] text-slate-500">اعتبار قابل خرید</div>
-                          <div className="font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                        <div className="p-2.5 border border-crm-g200 rounded">
+                          <div className="text-[10px] text-crm-g500">اعتبار قابل خرید</div>
+                          <div className="font-bold font-mono tabular-nums text-crm-g900 mt-0.5">
                             {toPersianDigits(
                               formatIRR(portalPreview.paymentTerms?.credit?.remainingCredit || 0)
                             )}
@@ -869,27 +869,27 @@ export default function CustomerDetailDrawer({
                         </div>
                       </div>
 
-                      <div className="overflow-x-auto border border-slate-200 rounded">
+                      <div className="overflow-x-auto border border-crm-g200 rounded">
                         <table className="w-full text-right border-collapse text-[11px]">
                           <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                            <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                               <th className="py-2 px-2.5">کالا</th>
                               <th className="py-2 px-2.5 text-left">قیمت پایه</th>
-                              <th className="py-2 px-2.5 text-left text-[#00796b]">قیمت این مشتری</th>
+                              <th className="py-2 px-2.5 text-left text-[#CC5C15]">قیمت این مشتری</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-crm-g100">
                             {(portalPreview.items || []).slice(0, 6).map((it: any) => (
                               <tr key={it.id}>
-                                <td className="py-2 px-2.5 font-medium text-slate-800">{it.title}</td>
+                                <td className="py-2 px-2.5 font-medium text-crm-g800">{it.title}</td>
                                 <td
-                                  className="py-2 px-2.5 font-mono tabular-nums text-left text-slate-400 line-through"
+                                  className="py-2 px-2.5 font-mono tabular-nums text-left text-crm-g400 line-through"
                                   dir="ltr"
                                 >
                                   {toPersianDigits(formatIRR(it.basePrice))}
                                 </td>
                                 <td
-                                  className="py-2 px-2.5 font-mono tabular-nums text-left font-bold text-[#00796b]"
+                                  className="py-2 px-2.5 font-mono tabular-nums text-left font-bold text-[#CC5C15]"
                                   dir="ltr"
                                 >
                                   {toPersianDigits(formatIRR(it.customerPrice))}
@@ -910,55 +910,55 @@ export default function CustomerDetailDrawer({
           {activeTab === 'profile' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">نام و نام خانوادگی *</label>
+                <label className="block font-semibold text-crm-g700 mb-1">نام و نام خانوادگی *</label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">نام شرکت / فروشگاه</label>
+                <label className="block font-semibold text-crm-g700 mb-1">نام شرکت / فروشگاه</label>
                 <input
                   type="text"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">شماره موبایل</label>
+                <label className="block font-semibold text-crm-g700 mb-1">شماره موبایل</label>
                 <input
                   type="text"
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">تلفن ثابت</label>
+                <label className="block font-semibold text-crm-g700 mb-1">تلفن ثابت</label>
                 <input
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">کد مشتری در CRM</label>
+                <label className="block font-semibold text-crm-g700 mb-1">کد مشتری در CRM</label>
                 <input
                   type="text"
                   value={customerCode}
                   onChange={(e) => setCustomerCode(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-crm-g700 mb-1">
                   کد تفضیلی در نرم‌افزار حسابداری
                 </label>
                 <input
@@ -966,60 +966,60 @@ export default function CustomerDetailDrawer({
                   value={accountingCode}
                   onChange={(e) => setAccountingCode(e.target.value)}
                   placeholder="مثال: TAF-20105"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">شناسه ملی / کد اقتصادی</label>
+                <label className="block font-semibold text-crm-g700 mb-1">شناسه ملی / کد اقتصادی</label>
                 <input
                   type="text"
                   value={nationalOrEconomicId}
                   onChange={(e) => setNationalOrEconomicId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">شهر / استان</label>
+                <label className="block font-semibold text-crm-g700 mb-1">شهر / استان</label>
                 <input
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">زمینه فعالیت</label>
+                <label className="block font-semibold text-crm-g700 mb-1">زمینه فعالیت</label>
                 <input
                   type="text"
                   value={fieldOfActivity}
                   onChange={(e) => setFieldOfActivity(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">ایمیل</label>
+                <label className="block font-semibold text-crm-g700 mb-1">ایمیل</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   dir="ltr"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">آدرس کامل</label>
+                <label className="block font-semibold text-crm-g700 mb-1">آدرس کامل</label>
                 <input
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
               {contact.externalId?.startsWith('sepidyar:') && (
-                <div key={contact.id} className="sm:col-span-2 space-y-2 border-t border-slate-200 pt-3">
-                  <h3 className="text-sm font-bold text-slate-900">اطلاعات تماس ثبت‌شده در سپیدیار</h3>
+                <div key={contact.id} className="sm:col-span-2 space-y-2 border-t border-crm-g200 pt-3">
+                  <h3 className="text-sm font-bold text-crm-g900">اطلاعات تماس ثبت‌شده در سپیدیار</h3>
                   <SepidyarV1OperationalDataDisclosure resource="partyPhones" contactId={contact.id} />
                   <SepidyarV1OperationalDataDisclosure resource="partyAddresses" contactId={contact.id} />
                 </div>
@@ -1031,7 +1031,7 @@ export default function CustomerDetailDrawer({
           {activeTab === 'deals' && (
             <div className="space-y-3">
               {customerDeals.length === 0 ? (
-                <div className="p-8 text-center border border-slate-200 rounded-lg text-slate-500">
+                <div className="p-8 text-center border border-crm-g200 rounded-lg text-crm-g500">
                   هنوز معامله‌ای برای این مشتری ثبت نشده است.
                 </div>
               ) : (
@@ -1039,11 +1039,11 @@ export default function CustomerDetailDrawer({
                   <div
                     key={deal.id}
                     onClick={() => onOpenDeal && onOpenDeal(deal)}
-                    className="p-3.5 border border-slate-200 rounded-lg hover:border-[#009688] transition-colors cursor-pointer flex items-center justify-between gap-3"
+                    className="p-3.5 border border-crm-g200 rounded-lg hover:border-[#E56B1E] transition-colors cursor-pointer flex items-center justify-between gap-3"
                   >
                     <div className="space-y-1">
-                      <div className="font-bold text-slate-900">{deal.title}</div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                      <div className="font-bold text-crm-g900">{deal.title}</div>
+                      <div className="text-[11px] text-crm-g500 flex items-center gap-2">
                         <span>مرحله: {deal.stageName || deal.stageId}</span>
                         <span aria-hidden="true">·</span>
                         <span>
@@ -1058,7 +1058,7 @@ export default function CustomerDetailDrawer({
                         <span>{deal.createdAt}</span>
                       </div>
                     </div>
-                    <div className="text-left font-mono tabular-nums font-bold text-slate-900 shrink-0">
+                    <div className="text-left font-mono tabular-nums font-bold text-crm-g900 shrink-0">
                       {formatCurrency(deal.amount, deal.currency)}
                     </div>
                   </div>
@@ -1072,34 +1072,34 @@ export default function CustomerDetailDrawer({
             <div className="space-y-4">
               {/* Proformas & Final Invoices Summary */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 border border-slate-200 rounded-lg bg-slate-50">
-                  <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-teal-700" />
+                <div className="p-3 border border-crm-g200 rounded-lg bg-crm-g50">
+                  <div className="text-[11px] text-crm-g500 flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-crm-brand-hover" />
                     <span>پیش‌فاکتورها و استعلام‌ها</span>
                   </div>
-                  <div className="text-base font-extrabold text-slate-900 mt-1 tabular-nums">
+                  <div className="text-base font-extrabold text-crm-g900 mt-1 tabular-nums">
                     {toPersianDigits(customerProformas.length)} سند
                   </div>
                 </div>
-                <div className="p-3 border border-slate-200 rounded-lg bg-slate-50">
-                  <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                <div className="p-3 border border-crm-g200 rounded-lg bg-crm-g50">
+                  <div className="text-[11px] text-crm-g500 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-crm-success" />
                     <span>فاکتورهای نهایی صادرشده</span>
                   </div>
-                  <div className="text-base font-extrabold text-slate-900 mt-1 tabular-nums">
+                  <div className="text-base font-extrabold text-crm-g900 mt-1 tabular-nums">
                     {toPersianDigits(customerInvoices.length)} فاکتور
                   </div>
                 </div>
               </div>
 
               {/* Add CRM Follow-up / Support / Call Event */}
-              <div className="p-3.5 border border-slate-200 rounded-lg bg-white space-y-2.5">
-                <div className="font-bold text-slate-800">ثبت رویداد یا پیگیری جدید در پرونده مشتری</div>
+              <div className="p-3.5 border border-crm-g200 rounded-lg bg-white space-y-2.5">
+                <div className="font-bold text-crm-g800">ثبت رویداد یا پیگیری جدید در پرونده مشتری</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <select
                     value={newEventType}
                     onChange={(e) => setNewEventType(e.target.value as CustomerEventType)}
-                    className="px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                    className="px-2.5 py-1.5 border border-crm-g300 rounded text-xs bg-white"
                   >
                     <option value="sales_followup">پیگیری فروش</option>
                     <option value="call_request">تماس / درخواست تماس</option>
@@ -1112,7 +1112,7 @@ export default function CustomerDetailDrawer({
                     value={newEventTitle}
                     onChange={(e) => setNewEventTitle(e.target.value)}
                     placeholder="عنوان (مثلاً: پیگیری تایید پیش‌فاکتور ۱۳۹۶)"
-                    className="sm:col-span-2 px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                    className="sm:col-span-2 px-2.5 py-1.5 border border-crm-g300 rounded text-xs"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -1121,13 +1121,13 @@ export default function CustomerDetailDrawer({
                     value={newEventDetails}
                     onChange={(e) => setNewEventDetails(e.target.value)}
                     placeholder="توضیحات تکمیلی (اختیاری)..."
-                    className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                    className="flex-1 px-2.5 py-1.5 border border-crm-g300 rounded text-xs"
                   />
                   <button
                     type="button"
                     disabled={isAddingEvent}
                     onClick={handleAddTimelineEvent}
-                    className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                    className="px-3.5 py-1.5 bg-crm-brand-hover hover:bg-crm-brand-hover text-white rounded font-semibold flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     {isAddingEvent ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                     <span>ثبت رویداد</span>
@@ -1136,9 +1136,9 @@ export default function CustomerDetailDrawer({
               </div>
 
               {/* Unified Event Stream */}
-              <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 bg-white">
+              <div className="border border-crm-g200 rounded-lg divide-y divide-crm-g100 bg-white">
                 {timelineEvents.length === 0 ? (
-                  <div className="p-8 text-center text-slate-500">
+                  <div className="p-8 text-center text-crm-g500">
                     هنوز رویدادی در تایم‌لاین این مشتری ثبت نشده است.
                   </div>
                 ) : (
@@ -1146,14 +1146,14 @@ export default function CustomerDetailDrawer({
                     <div key={ev.id} className="p-3.5 flex items-start justify-between gap-3">
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 rounded bg-crm-g100 text-crm-g700 text-[10px] font-semibold">
                             {EVENT_TYPE_LABELS[ev.eventType] || ev.eventType}
                           </span>
-                          <span className="font-bold text-slate-900">{ev.title}</span>
+                          <span className="font-bold text-crm-g900">{ev.title}</span>
                         </div>
-                        {ev.details && <div className="text-[11px] text-slate-600">{ev.details}</div>}
+                        {ev.details && <div className="text-[11px] text-crm-g600">{ev.details}</div>}
                       </div>
-                      <div className="text-[10.5px] text-slate-500 text-left shrink-0 tabular-nums">
+                      <div className="text-[10.5px] text-crm-g500 text-left shrink-0 tabular-nums">
                         <div>{ev.timestamp}</div>
                         <div>{ev.actor} · {ev.sourceSystem}</div>
                       </div>
@@ -1166,13 +1166,13 @@ export default function CustomerDetailDrawer({
         </div>
 
         {/* Bottom Sticky Footer */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+        <div className="px-5 py-3.5 bg-crm-g50 border-t border-crm-g200 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[11px] text-crm-g500 flex items-center gap-1.5">
             {paymentProfile.allowedMethods.includes('credit') &&
               paymentProfile.creditUsed > paymentProfile.creditLimit && (
                 <>
-                  <AlertTriangle className="w-4 h-4 text-red-600" />
-                  <span className="text-red-600 font-semibold">اعتبار مصرف‌شده از سقف بیشتر است</span>
+                  <AlertTriangle className="w-4 h-4 text-crm-danger" />
+                  <span className="text-crm-danger font-semibold">اعتبار مصرف‌شده از سقف بیشتر است</span>
                 </>
               )}
           </div>
@@ -1182,7 +1182,7 @@ export default function CustomerDetailDrawer({
                 type="button"
                 disabled={isSyncingSite}
                 onClick={handleSyncToSite}
-                className="px-3.5 py-2 bg-white border border-teal-300 text-teal-700 hover:bg-teal-50 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 bg-white border border-crm-brand-line text-crm-brand-hover hover:bg-crm-brand-soft rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSite ? 'animate-spin' : ''}`} />
                 <span>ارسال گرید/اعتبار به سایت</span>
@@ -1191,7 +1191,7 @@ export default function CustomerDetailDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-white border border-slate-300 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs font-medium text-crm-g700 hover:bg-crm-g100 cursor-pointer"
             >
               بستن
             </button>
@@ -1199,7 +1199,7 @@ export default function CustomerDetailDrawer({
               type="button"
               disabled={isSaving}
               onClick={handleSaveAll}
-              className="px-5 py-2 bg-[#00a86b] hover:bg-[#008f5a] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-2 cursor-pointer"
             >
               {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>ذخیره تغییرات پرونده</span>

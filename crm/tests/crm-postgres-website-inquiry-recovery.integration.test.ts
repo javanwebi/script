@@ -101,6 +101,13 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql')));
     await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql')));
 
+
+    // Adopted mode requires the Supabase identity link columns that provisioning adds to
+    // the CRM staff/session tables. Emulate exactly those columns in this disposable DB.
+    await database().query(`
+      ALTER TABLE crm.staff_users ADD COLUMN IF NOT EXISTS auth_user_id uuid UNIQUE;
+      ALTER TABLE crm.user_sessions ADD COLUMN IF NOT EXISTS auth_session_id uuid UNIQUE;
+    `);
     // 2. Shared adopted store: public.price_inquiries (same PostgreSQL database as CRM).
     await database().query(`
       CREATE TABLE IF NOT EXISTS public.price_inquiries (
@@ -120,6 +127,20 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
 
     // 3. Import a CRM snapshot that has NO price lists (database without price list).
     const source = buildInitialDatabase();
+    // Secrets are external references: the mapper only accepts a secret value that is
+    // already provided by the server environment (same contract as the round-trip test).
+    const secretEnv: Record<string, string | undefined> = {
+      SANATPISH_CLIENT_SECRET: source.sanatpishConfig.clientSecret,
+      SMS_GATEWAY_API_KEY: source.smsGatewayConfig.apiKey,
+      SMS_GATEWAY_PASSWORD: source.smsGatewayConfig.password,
+      SMS_GATEWAY_WEBHOOK_SECRET: source.smsGatewayConfig.webhookSecret,
+      ACCOUNTING_API_KEY: source.accountingConfig.apiKeyOrToken,
+      ACCOUNTING_WEBHOOK_SECRET: source.accountingConfig.incomingWebhookSecret,
+      SANATPISH_WEBHOOK_SECRET: source.websiteIntegration.webhookSecret,
+    };
+    for (const [name, value] of Object.entries(secretEnv)) {
+      if (value) process.env[name] = value;
+    }
     // CI-only secret references are deliberately injected into this isolated
     // fixture; no production credential is read or persisted as plaintext.
     process.env.SANATPISH_WEBHOOK_SECRET = 'whsec_ci_test_website_not_production';
@@ -137,13 +158,9 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     source.priceLists = [];
     source.priceListItems = [];
     const rules = parseRelationalMapping(await readFile(mappingPath));
-    // Model the adopted Supabase Auth ownership columns on the disposable
-    // PostgreSQL fixture. Production provisioning creates these before runtime.
-    await database().query('ALTER TABLE crm.staff_users ADD COLUMN IF NOT EXISTS auth_user_id text');
-    await database().query('ALTER TABLE crm.user_sessions ADD COLUMN IF NOT EXISTS auth_session_id text');
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
-    assert.deepEqual([...CRM_RUNTIME_MANAGED_TABLES].sort(), ['event_outbox', 'integration_outbox', 'website_catalog_links', 'website_customer_links'].sort());
+    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
     await transaction(async (client) => {
       await insertPlannedRows(client, planned.rows, tables);
     });

@@ -50,6 +50,20 @@ import {
   SystemSettingsRecord,
   UnifiedInquiryRecord,
   UserSessionRecord,
+  FulfillmentTaskItemRecord,
+  InventoryDiscrepancyRecord,
+  InventoryLocationRecord,
+  InventoryReceiptItemRecord,
+  InventoryReceiptRecord,
+  InventoryReservationItemRecord,
+  InventoryReservationRecord,
+  InventoryStockLedgerRecord,
+  OrderFulfillmentTaskRecord,
+  ProductApprovalHistoryRecord,
+  ProductCreationRequestRecord,
+  StockCountItemRecord,
+  StockCountSessionRecord,
+  WarehouseExitCheckRecord,
 } from './schemaV3.ts';
 
 export * from './schemaV3.ts';
@@ -122,6 +136,10 @@ export interface ContactRecord {
   isStarred?: boolean;
   customFields?: Record<string, any>;
   recurringFollowup?: RecurringFollowupConfig;
+  isArchived?: boolean;
+  archivedAt?: string;
+  archivedBy?: string;
+  archiveReason?: string;
 }
 
 export interface PriceListRecord {
@@ -783,6 +801,20 @@ export interface CrmDatabase {
   attachments: AttachmentRecord[];
   pinnedRecords: PinnedRecordItem[];
   dossierNotes: DossierNoteRecord[];
+  inventoryLocations: InventoryLocationRecord[];
+  inventoryStockLedger: InventoryStockLedgerRecord[];
+  inventoryReceipts: InventoryReceiptRecord[];
+  inventoryReceiptItems: InventoryReceiptItemRecord[];
+  inventoryReservations: InventoryReservationRecord[];
+  inventoryReservationItems: InventoryReservationItemRecord[];
+  inventoryDiscrepancies: InventoryDiscrepancyRecord[];
+  stockCountSessions: StockCountSessionRecord[];
+  stockCountItems: StockCountItemRecord[];
+  warehouseExitChecks: WarehouseExitCheckRecord[];
+  orderFulfillmentTasks: OrderFulfillmentTaskRecord[];
+  fulfillmentTaskItems: FulfillmentTaskItemRecord[];
+  productCreationRequests: ProductCreationRequestRecord[];
+  productApprovalHistory: ProductApprovalHistoryRecord[];
 }
 
 // CRM_DATA_DIR is intended for isolated tests and local sandbox runs; production defaults are unchanged.
@@ -1182,6 +1214,20 @@ export function buildInitialDatabase(): CrmDatabase {
     attachments: [],
     pinnedRecords: [],
     dossierNotes: [],
+    inventoryLocations: [],
+    inventoryStockLedger: [],
+    inventoryReceipts: [],
+    inventoryReceiptItems: [],
+    inventoryReservations: [],
+    inventoryReservationItems: [],
+    inventoryDiscrepancies: [],
+    stockCountSessions: [],
+    stockCountItems: [],
+    warehouseExitChecks: [],
+    orderFulfillmentTasks: [],
+    fulfillmentTaskItems: [],
+    productCreationRequests: [],
+    productApprovalHistory: [],
   };
 }
 
@@ -1402,6 +1448,20 @@ class JsonCrmRepository {
     if (!Array.isArray(parsed.attachments)) { parsed.attachments = []; migrated = true; }
     if (!Array.isArray(parsed.pinnedRecords)) { parsed.pinnedRecords = []; migrated = true; }
     if (!Array.isArray(parsed.dossierNotes)) { parsed.dossierNotes = []; migrated = true; }
+    if (!Array.isArray(parsed.inventoryLocations)) { parsed.inventoryLocations = []; migrated = true; }
+    if (!Array.isArray(parsed.inventoryStockLedger)) { parsed.inventoryStockLedger = []; migrated = true; }
+    if (!Array.isArray(parsed.inventoryReceipts)) { parsed.inventoryReceipts = []; migrated = true; }
+    if (!Array.isArray(parsed.inventoryReceiptItems)) { parsed.inventoryReceiptItems = []; migrated = true; }
+    if (!Array.isArray(parsed.inventoryReservations)) { parsed.inventoryReservations = []; migrated = true; }
+    if (!Array.isArray(parsed.inventoryReservationItems)) { parsed.inventoryReservationItems = []; migrated = true; }
+    if (!Array.isArray(parsed.inventoryDiscrepancies)) { parsed.inventoryDiscrepancies = []; migrated = true; }
+    if (!Array.isArray(parsed.stockCountSessions)) { parsed.stockCountSessions = []; migrated = true; }
+    if (!Array.isArray(parsed.stockCountItems)) { parsed.stockCountItems = []; migrated = true; }
+    if (!Array.isArray(parsed.warehouseExitChecks)) { parsed.warehouseExitChecks = []; migrated = true; }
+    if (!Array.isArray(parsed.orderFulfillmentTasks)) { parsed.orderFulfillmentTasks = []; migrated = true; }
+    if (!Array.isArray(parsed.fulfillmentTaskItems)) { parsed.fulfillmentTaskItems = []; migrated = true; }
+    if (!Array.isArray(parsed.productCreationRequests)) { parsed.productCreationRequests = []; migrated = true; }
+    if (!Array.isArray(parsed.productApprovalHistory)) { parsed.productApprovalHistory = []; migrated = true; }
 
     if (parsed.websiteIntegration && Array.isArray(parsed.websiteIntegration.subscribedEvents)) {
       for (const ev of ['proforma.sent', 'proforma.updated', 'invoice.issued', 'customer.registered']) {

@@ -94,8 +94,16 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip -c "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false)"
           # The round-trip importer explicitly preserves all four runtime-managed tables.
           # event_outbox is introduced by migration 010, so provision it in this pristine DB
-          # before asserting the complete 135-table schema and capturing runtime row baselines.
+          # before asserting the complete 149-table schema and capturing runtime row baselines.
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip -f crm/database/migrations/010_crm_event_outbox_realtime.sql
+          # Inventory and fulfillment tables are part of the relational mapper contract.
+          # Provision them in every mapper-backed database before any integration test starts.
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0019_crm_inventory_reservation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0020_crm_order_fulfillment.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_website_recovery -f crm/database/migrations/0019_crm_inventory_reservation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_website_recovery -f crm/database/migrations/0020_crm_order_fulfillment.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip -f crm/database/migrations/0019_crm_inventory_reservation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip -f crm/database/migrations/0020_crm_order_fulfillment.sql
       - name: Verify website inquiry recovery on real PostgreSQL (shared adopted store, no price list, FK intact)
         env:
           CRM_WEBSITE_RECOVERY_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_website_recovery
@@ -149,6 +157,30 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0018_crm_sepidyar_v1_proforma_delivery.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/010_crm_event_outbox_realtime.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/011_crm_event_outbox_notify_trigger.sql
+
+
+      - name: Apply inventory and fulfillment migrations (0019, 0020)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0019_crm_inventory_reservation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0020_crm_order_fulfillment.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip -f crm/database/migrations/0019_crm_inventory_reservation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip -f crm/database/migrations/0020_crm_order_fulfillment.sql
+
+      - name: Apply Sepidyar V1 document deletion migration (0021)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0021_crm_sepidyar_v1_document_deletions.sql
+      - name: Apply CRM contact archive and source ownership migrations (0022, 0023)
+        run: |
+          for database in sanatpish_crm sanatpish_crm_website_recovery sanatpish_crm_roundtrip; do
+            psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0022_crm_contact_archiving.sql
+            psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0023_crm_contact_source_description.sql
+          done
+      - name: Apply stable inventory source binding defaults (0024)
+        run: |
+          for database in sanatpish_crm sanatpish_crm_website_recovery sanatpish_crm_roundtrip; do
+            psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0024_crm_inventory_source_binding_defaults.sql
+          done
+
       - name: Verify relational Sepidyar proforma delivery workflow schema
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0018_crm_sepidyar_v1_proforma_delivery.sql

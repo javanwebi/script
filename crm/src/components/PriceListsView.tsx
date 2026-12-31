@@ -336,7 +336,7 @@ export default function PriceListsView({
   };
 
   return (
-    <div className="flex-1 bg-[#f4f6f9] p-5 text-right overflow-y-auto" dir="rtl">
+    <div className="flex-1 bg-[#F6F6F7] p-5 text-right overflow-y-auto" dir="rtl">
       <div className="max-w-[1440px] mx-auto space-y-5">
         <SepidarOperationalPanel resource="prices" />
         <SepidarProductsPanel />
@@ -347,18 +347,18 @@ export default function PriceListsView({
           <SepidyarV1OperationalDataDisclosure resource="currencies" />
         </div>
         {/* Top Action & Title Row */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="bg-white border border-crm-g200 rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <Layers className="w-5 h-5 text-[#009688]" />
-              <h1 className="text-base font-bold text-slate-900">
+              <Layers className="w-5 h-5 text-[#E56B1E]" />
+              <h1 className="text-base font-bold text-crm-g900">
                 مدیریت ۵ لیست قیمت و گریدبندی مشتریان (A تا E)
               </h1>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              <span className="font-semibold text-slate-800">ورودی داده:</span> فایل اکسل (.xlsx/.csv) یا همگام‌سازی خودکار از API حسابداری
-              <span className="mx-2 text-slate-300">·</span>
-              <span className="font-semibold text-slate-800">خروجی داده:</span> اعمال خودکار در پیش‌فاکتور معاملات و پنل اختصاصی سایت sanatpish.com
+            <p className="text-xs text-crm-g600 leading-relaxed">
+              <span className="font-semibold text-crm-g800">ورودی داده:</span> فایل اکسل (.xlsx/.csv) یا همگام‌سازی خودکار از API حسابداری
+              <span className="mx-2 text-crm-g300">·</span>
+              <span className="font-semibold text-crm-g800">خروجی داده:</span> اعمال خودکار در پیش‌فاکتور معاملات و پنل اختصاصی سایت sanatpish.com
             </p>
           </div>
 
@@ -372,7 +372,7 @@ export default function PriceListsView({
                 setExcelMode(selectedPriceList ? 'single_list' : 'multi_grade');
                 setIsExcelModalOpen(true);
               }}
-              className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Upload className="w-4 h-4" />
               <span>ایمپورت اکسل لیست قیمت</span>
@@ -381,9 +381,9 @@ export default function PriceListsView({
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Download className="w-4 h-4 text-slate-500" />
+              <Download className="w-4 h-4 text-crm-g500" />
               <span>خروجی اکسل</span>
             </button>
 
@@ -391,7 +391,7 @@ export default function PriceListsView({
               type="button"
               onClick={handleQuickAccountingSync}
               disabled={isSyncingAcc}
-              className="px-3.5 py-2 bg-white border border-slate-300 hover:border-[#009688] text-slate-700 hover:text-[#009688] rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="px-3.5 py-2 bg-white border border-crm-g300 hover:border-[#E56B1E] text-crm-g700 hover:text-[#E56B1E] rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncingAcc ? 'animate-spin' : ''}`} />
               <span>همگام‌سازی حسابداری</span>
@@ -400,7 +400,7 @@ export default function PriceListsView({
             <button
               type="button"
               onClick={onOpenIntegrations}
-              className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 bg-crm-g100 hover:bg-crm-g200 text-crm-g700 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               <span>تنظیمات API</span>
@@ -416,8 +416,8 @@ export default function PriceListsView({
             onClick={() => setSelectedListId('all')}
             className={`text-right p-3.5 rounded-lg border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
               selectedListId === 'all'
-                ? 'bg-[#1c2841] text-white border-[#1c2841]'
-                : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300'
+                ? 'bg-[#2E2F33] text-white border-[#2E2F33]'
+                : 'bg-white border-crm-g200 text-crm-g800 hover:border-crm-g300'
             }`}
           >
             <div className="flex items-center justify-between">
@@ -428,7 +428,7 @@ export default function PriceListsView({
             </div>
             <div
               className={`text-[11px] ${
-                selectedListId === 'all' ? 'text-slate-300' : 'text-slate-500'
+                selectedListId === 'all' ? 'text-crm-g300' : 'text-crm-g500'
               }`}
             >
               مقایسه و ویرایش هم‌زمان قیمت کالاها در گریدهای A تا E
@@ -455,24 +455,24 @@ export default function PriceListsView({
                 onClick={() => setSelectedListId(pl.id)}
                 className={`text-right p-3.5 rounded-lg border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                   isSelected
-                    ? 'bg-teal-50/70 border-[#009688] text-slate-900'
-                    : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300'
+                    ? 'bg-crm-brand-soft/70 border-[#E56B1E] text-crm-g900'
+                    : 'bg-white border-crm-g200 text-crm-g800 hover:border-crm-g300'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-900 truncate">
+                  <span className="text-xs font-bold text-crm-g900 truncate">
                     گرید {pl.code}
                   </span>
-                  <span className="text-[11px] font-mono tabular-nums text-[#009688] font-semibold">
+                  <span className="text-[11px] font-mono tabular-nums text-[#E56B1E] font-semibold">
                     {pl.discountPercentFromBase > 0
                       ? `${toPersianDigits(pl.discountPercentFromBase)}٪-`
                       : 'پایه'}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-600 line-clamp-1 font-medium">
+                <div className="text-[11px] text-crm-g600 line-clamp-1 font-medium">
                   {pl.name}
                 </div>
-                <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1 border-t border-slate-100 tabular-nums">
+                <div className="text-[11px] text-crm-g500 flex items-center justify-between pt-1 border-t border-crm-g100 tabular-nums">
                   <span>{toPersianDigits(assignedCount)} مشتری</span>
                   <span>منبع: {sourceLabel}</span>
                 </div>
@@ -482,8 +482,8 @@ export default function PriceListsView({
         </div>
 
         {/* Table Toolbar */}
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="p-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
+          <div className="p-3.5 border-b border-crm-g200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 flex-1">
               <div className="relative w-full max-w-xs">
                 <input
@@ -491,12 +491,12 @@ export default function PriceListsView({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="جستجوی نام کالا، کد SKU یا کد حسابداری..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:border-[#009688]"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-crm-g50 border border-crm-g300 rounded-md focus:bg-white focus:outline-none focus:border-[#E56B1E]"
                 />
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-crm-g400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              <span className="text-xs text-slate-500 whitespace-nowrap tabular-nums">
+              <span className="text-xs text-crm-g500 whitespace-nowrap tabular-nums">
                 نمایش {toPersianDigits(filteredItems.length)} از {toPersianDigits(items.length)} کالا
               </span>
             </div>
@@ -505,7 +505,7 @@ export default function PriceListsView({
               <button
                 type="button"
                 onClick={() => setIsAddListOpen(true)}
-                className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="px-3 py-1.5 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>افزودن گرید جدید</span>
@@ -514,7 +514,7 @@ export default function PriceListsView({
               <button
                 type="button"
                 onClick={() => setIsAddProductOpen(true)}
-                className="px-3.5 py-1.5 bg-[#1c2841] hover:bg-slate-800 text-white rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-1.5 bg-[#2E2F33] hover:bg-crm-g800 text-white rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>افزودن کالا</span>
@@ -524,9 +524,9 @@ export default function PriceListsView({
 
           {/* Selected Single Price List Info Strip */}
           {selectedPriceList && (
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div className="px-4 py-2.5 bg-crm-g50 border-b border-crm-g200 flex flex-wrap items-center justify-between gap-2 text-xs text-crm-g600">
               <div className="flex flex-wrap items-center gap-2">
-                <strong className="text-slate-900">{selectedPriceList.name}</strong>
+                <strong className="text-crm-g900">{selectedPriceList.name}</strong>
                 <span aria-hidden="true">·</span>
                 <span>{selectedPriceList.description}</span>
                 <span aria-hidden="true">·</span>
@@ -541,7 +541,7 @@ export default function PriceListsView({
                   setExcelTargetListId(selectedPriceList.id);
                   setIsExcelModalOpen(true);
                 }}
-                className="text-[#009688] hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                className="text-[#E56B1E] hover:underline font-semibold cursor-pointer whitespace-nowrap"
               >
                 به‌روزرسانی این لیست با فایل اکسل
               </button>
@@ -552,17 +552,17 @@ export default function PriceListsView({
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                  <th className="py-3 px-3 border-l border-slate-200 whitespace-nowrap">کد کالا / حسابداری</th>
-                  <th className="py-3 px-3 border-l border-slate-200 min-w-[220px]">عنوان کالا</th>
-                  <th className="py-3 px-3 border-l border-slate-200 text-center whitespace-nowrap">واحد</th>
-                  <th className="py-3 px-3 border-l border-slate-200 text-center whitespace-nowrap">موجودی</th>
+                <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600 font-bold">
+                  <th className="py-3 px-3 border-l border-crm-g200 whitespace-nowrap">کد کالا / حسابداری</th>
+                  <th className="py-3 px-3 border-l border-crm-g200 min-w-[220px]">عنوان کالا</th>
+                  <th className="py-3 px-3 border-l border-crm-g200 text-center whitespace-nowrap">واحد</th>
+                  <th className="py-3 px-3 border-l border-crm-g200 text-center whitespace-nowrap">موجودی</th>
                   {selectedPriceList ? (
                     <>
-                      <th className="py-3 px-3 border-l border-slate-200 text-left whitespace-nowrap">
+                      <th className="py-3 px-3 border-l border-crm-g200 text-left whitespace-nowrap">
                         قیمت پایه (ریال)
                       </th>
-                      <th className="py-3 px-3 border-l border-slate-200 text-left whitespace-nowrap text-[#009688]">
+                      <th className="py-3 px-3 border-l border-crm-g200 text-left whitespace-nowrap text-[#E56B1E]">
                         قیمت گرید {selectedPriceList.code} (ریال)
                       </th>
                     </>
@@ -570,7 +570,7 @@ export default function PriceListsView({
                     priceLists.map((pl) => (
                       <th
                         key={pl.id}
-                        className="py-3 px-3 border-l border-slate-200 text-left whitespace-nowrap"
+                        className="py-3 px-3 border-l border-crm-g200 text-left whitespace-nowrap"
                       >
                         گرید {pl.code}
                       </th>
@@ -579,19 +579,19 @@ export default function PriceListsView({
                   <th className="py-3 px-3 text-center whitespace-nowrap">عملیات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {filteredItems.length === 0 ? (
                   <tr>
                     <td
                       colSpan={selectedPriceList ? 7 : 5 + priceLists.length}
-                      className="py-12 text-center text-slate-500"
+                      className="py-12 text-center text-crm-g500"
                     >
                       <div className="space-y-2">
                         <p>هیچ کالایی مطابق جستجوی شما یافت نشد.</p>
                         <button
                           type="button"
                           onClick={() => setIsExcelModalOpen(true)}
-                          className="text-[#009688] font-semibold hover:underline cursor-pointer"
+                          className="text-[#E56B1E] font-semibold hover:underline cursor-pointer"
                         >
                           ایمپورت کالا و لیست قیمت از فایل اکسل
                         </button>
@@ -602,26 +602,26 @@ export default function PriceListsView({
                   filteredItems.map((item) => {
                     const isEditing = editingItemId === item.id && editDraft !== null;
                     return (
-                      <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-2.5 px-3 border-l border-slate-100 font-mono tabular-nums whitespace-nowrap">
-                          <div className="font-semibold text-slate-800">{item.sku}</div>
+                      <tr key={item.id} className="hover:bg-crm-g50/70 transition-colors">
+                        <td className="py-2.5 px-3 border-l border-crm-g100 font-mono tabular-nums whitespace-nowrap">
+                          <div className="font-semibold text-crm-g800">{item.sku}</div>
                           {item.accountingCode && (
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-[11px] text-crm-g400">
                               حسابداری: {item.accountingCode}
                             </div>
                           )}
                         </td>
 
-                        <td className="py-2.5 px-3 border-l border-slate-100">
-                          <div className="font-semibold text-slate-900">{item.title}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">{item.category}</div>
+                        <td className="py-2.5 px-3 border-l border-crm-g100">
+                          <div className="font-semibold text-crm-g900">{item.title}</div>
+                          <div className="text-[11px] text-crm-g500 mt-0.5">{item.category}</div>
                         </td>
 
-                        <td className="py-2.5 px-3 border-l border-slate-100 text-center text-slate-600">
+                        <td className="py-2.5 px-3 border-l border-crm-g100 text-center text-crm-g600">
                           {item.unit}
                         </td>
 
-                        <td className="py-2.5 px-3 border-l border-slate-100 text-center font-mono tabular-nums">
+                        <td className="py-2.5 px-3 border-l border-crm-g100 text-center font-mono tabular-nums">
                           {isEditing ? (
                             <input
                               type="number"
@@ -632,15 +632,15 @@ export default function PriceListsView({
                                   stockQuantity: Number(e.target.value) || 0,
                                 })
                               }
-                              className="w-20 px-2 py-1 border border-[#009688] rounded text-center text-xs"
+                              className="w-20 px-2 py-1 border border-[#E56B1E] rounded text-center text-xs"
                               dir="ltr"
                             />
                           ) : (
                             <span
                               className={
                                 item.stockQuantity > 20
-                                  ? 'text-slate-800 font-medium'
-                                  : 'text-amber-700 font-bold'
+                                  ? 'text-crm-g800 font-medium'
+                                  : 'text-crm-warning font-bold'
                               }
                             >
                               {toPersianDigits(item.stockQuantity)}
@@ -651,7 +651,7 @@ export default function PriceListsView({
                         {selectedPriceList ? (
                           <>
                             <td
-                              className="py-2.5 px-3 border-l border-slate-100 font-mono tabular-nums text-left text-slate-500"
+                              className="py-2.5 px-3 border-l border-crm-g100 font-mono tabular-nums text-left text-crm-g500"
                               dir="ltr"
                             >
                               {isEditing ? (
@@ -664,14 +664,14 @@ export default function PriceListsView({
                                       basePrice: Number(e.target.value) || 0,
                                     })
                                   }
-                                  className="w-28 px-2 py-1 border border-slate-300 rounded text-left text-xs"
+                                  className="w-28 px-2 py-1 border border-crm-g300 rounded text-left text-xs"
                                 />
                               ) : (
                                 toPersianDigits(formatIRR(item.basePrice))
                               )}
                             </td>
                             <td
-                              className="py-2.5 px-3 border-l border-slate-100 font-mono tabular-nums text-left font-bold text-[#00796b]"
+                              className="py-2.5 px-3 border-l border-crm-g100 font-mono tabular-nums text-left font-bold text-[#CC5C15]"
                               dir="ltr"
                             >
                               {isEditing ? (
@@ -687,7 +687,7 @@ export default function PriceListsView({
                                       },
                                     })
                                   }
-                                  className="w-28 px-2 py-1 border border-[#009688] rounded text-left text-xs font-bold"
+                                  className="w-28 px-2 py-1 border border-[#E56B1E] rounded text-left text-xs font-bold"
                                 />
                               ) : (
                                 toPersianDigits(
@@ -700,7 +700,7 @@ export default function PriceListsView({
                           priceLists.map((pl) => (
                             <td
                               key={pl.id}
-                              className="py-2.5 px-3 border-l border-slate-100 font-mono tabular-nums text-left text-slate-800"
+                              className="py-2.5 px-3 border-l border-crm-g100 font-mono tabular-nums text-left text-crm-g800"
                               dir="ltr"
                             >
                               {isEditing ? (
@@ -716,7 +716,7 @@ export default function PriceListsView({
                                       },
                                     })
                                   }
-                                  className="w-24 px-1.5 py-1 border border-[#009688] rounded text-left text-xs"
+                                  className="w-24 px-1.5 py-1 border border-[#E56B1E] rounded text-left text-xs"
                                 />
                               ) : (
                                 toPersianDigits(formatIRR(item.prices[pl.id] ?? item.basePrice))
@@ -732,7 +732,7 @@ export default function PriceListsView({
                                 type="button"
                                 onClick={() => handleSaveItemEdit(item.id)}
                                 disabled={isSavingItem}
-                                className="p-1.5 bg-[#00a86b] text-white rounded hover:bg-[#008f5a] cursor-pointer"
+                                className="p-1.5 bg-[#2F7D57] text-white rounded hover:bg-[#2F7D57] cursor-pointer"
                                 title="ذخیره تغییرات"
                               >
                                 {isSavingItem ? (
@@ -747,7 +747,7 @@ export default function PriceListsView({
                                   setEditingItemId(null);
                                   setEditDraft(null);
                                 }}
-                                className="p-1.5 bg-slate-100 text-slate-600 rounded hover:bg-slate-200 cursor-pointer"
+                                className="p-1.5 bg-crm-g100 text-crm-g600 rounded hover:bg-crm-g200 cursor-pointer"
                                 title="انصراف"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -758,7 +758,7 @@ export default function PriceListsView({
                               <button
                                 type="button"
                                 onClick={() => startEditingItem(item)}
-                                className="p-1.5 text-slate-500 hover:text-[#009688] hover:bg-teal-50 rounded transition-colors cursor-pointer"
+                                className="p-1.5 text-crm-g500 hover:text-[#E56B1E] hover:bg-crm-brand-soft rounded transition-colors cursor-pointer"
                                 title="ویرایش قیمت و موجودی"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -766,7 +766,7 @@ export default function PriceListsView({
                               <button
                                 type="button"
                                 onClick={() => handleDeleteItem(item)}
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
+                                className="p-1.5 text-crm-g400 hover:text-crm-danger hover:bg-crm-danger-soft rounded transition-colors cursor-pointer"
                                 title="حذف کالا"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -786,19 +786,19 @@ export default function PriceListsView({
 
       {/* ==================== REAL EXCEL IMPORT MODAL ==================== */}
       {isExcelModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-right">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-right">
+            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-[#00a86b]" />
-                <h2 className="text-sm font-bold text-slate-900">
+                <FileSpreadsheet className="w-5 h-5 text-[#2F7D57]" />
+                <h2 className="text-sm font-bold text-crm-g900">
                   ایمپورت واقعی اکسل لیست قیمت (تکی یا ۵ گرید A تا E)
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setIsExcelModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                className="text-crm-g400 hover:text-crm-g700 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -812,12 +812,12 @@ export default function PriceListsView({
                   onClick={() => setExcelMode('multi_grade')}
                   className={`p-3.5 rounded-lg border text-right cursor-pointer transition-colors ${
                     excelMode === 'multi_grade'
-                      ? 'border-[#009688] bg-teal-50/50'
-                      : 'border-slate-200 hover:bg-slate-50'
+                      ? 'border-[#E56B1E] bg-crm-brand-soft/50'
+                      : 'border-crm-g200 hover:bg-crm-g50'
                   }`}
                 >
-                  <div className="font-bold text-slate-900">ایمپورت هم‌زمان ۵ لیست قیمت (گرید A تا E)</div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+                  <div className="font-bold text-crm-g900">ایمپورت هم‌زمان ۵ لیست قیمت (گرید A تا E)</div>
+                  <div className="text-[11px] text-crm-g500 mt-1">
                     فایل اکسل شما شامل ستون‌های جداگانه برای قیمت هر گرید است.
                   </div>
                 </button>
@@ -827,26 +827,26 @@ export default function PriceListsView({
                   onClick={() => setExcelMode('single_list')}
                   className={`p-3.5 rounded-lg border text-right cursor-pointer transition-colors ${
                     excelMode === 'single_list'
-                      ? 'border-[#009688] bg-teal-50/50'
-                      : 'border-slate-200 hover:bg-slate-50'
+                      ? 'border-[#E56B1E] bg-crm-brand-soft/50'
+                      : 'border-crm-g200 hover:bg-crm-g50'
                   }`}
                 >
-                  <div className="font-bold text-slate-900">ایمپورت برای یک لیست قیمت مشخص</div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+                  <div className="font-bold text-crm-g900">ایمپورت برای یک لیست قیمت مشخص</div>
+                  <div className="text-[11px] text-crm-g500 mt-1">
                     یک لیست قیمت (مثلاً گرید A) انتخاب کرده و ستون قیمت آن را وارد کنید.
                   </div>
                 </button>
               </div>
 
               {excelMode === 'single_list' && (
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-slate-50 p-3 rounded-md border border-slate-200">
-                  <label className="font-semibold text-slate-700 whitespace-nowrap">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-crm-g50 p-3 rounded-md border border-crm-g200">
+                  <label className="font-semibold text-crm-g700 whitespace-nowrap">
                     لیست قیمت مقصد:
                   </label>
                   <select
                     value={excelTargetListId}
                     onChange={(e) => setExcelTargetListId(e.target.value)}
-                    className="flex-1 bg-white border border-slate-300 rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#009688]"
+                    className="flex-1 bg-white border border-crm-g300 rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#E56B1E]"
                   >
                     {priceLists.map((pl) => (
                       <option key={pl.id} value={pl.id}>
@@ -858,7 +858,7 @@ export default function PriceListsView({
               )}
 
               {/* File Picker & Sample Template */}
-              <div className="border border-dashed border-slate-300 rounded-lg p-5 bg-slate-50/60 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="border border-dashed border-crm-g300 rounded-lg p-5 bg-crm-g50/60 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -867,12 +867,12 @@ export default function PriceListsView({
                   className="hidden"
                 />
                 <div className="space-y-1">
-                  <div className="font-bold text-slate-800">
+                  <div className="font-bold text-crm-g800">
                     {parsedWorkbook
                       ? `فایل انتخاب‌شده: ${parsedWorkbook.fileName}`
                       : 'فایل اکسل (.xlsx یا .csv) خود را انتخاب کنید'}
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-crm-g500">
                     تمام ستون‌ها به صورت واقعی خوانده می‌شوند و پس از تایید، قیمت‌ها در دیتابیس و API سایت به‌روز می‌شوند.
                   </div>
                 </div>
@@ -881,7 +881,7 @@ export default function PriceListsView({
                   <button
                     type="button"
                     onClick={() => downloadSamplePriceListTemplate(excelMode, priceLists)}
-                    className="px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md font-medium flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md font-medium flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>دانلود فایل نمونه</span>
@@ -889,7 +889,7 @@ export default function PriceListsView({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>انتخاب فایل اکسل</span>
@@ -902,7 +902,7 @@ export default function PriceListsView({
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-700">شیت انتخابی:</span>
+                      <span className="font-bold text-crm-g700">شیت انتخابی:</span>
                       <select
                         value={activeSheetIdx}
                         onChange={(e) => {
@@ -912,7 +912,7 @@ export default function PriceListsView({
                             autoMapSheetHeaders(parsedWorkbook.sheets[idx].headers);
                           }
                         }}
-                        className="border border-slate-300 rounded px-2.5 py-1 bg-white"
+                        className="border border-crm-g300 rounded px-2.5 py-1 bg-white"
                       >
                         {parsedWorkbook?.sheets.map((s, idx) => (
                           <option key={s.name} value={idx}>
@@ -921,7 +921,7 @@ export default function PriceListsView({
                         ))}
                       </select>
                     </div>
-                    <span className="text-emerald-700 font-semibold flex items-center gap-1">
+                    <span className="text-crm-success font-semibold flex items-center gap-1">
                       <CheckCircle2 className="w-4 h-4" />
                       {toPersianDigits(activeSheet.headers.length)} ستون و{' '}
                       {toPersianDigits(activeSheet.rows.length)} ردیف واقعی شناسایی شد
@@ -929,8 +929,8 @@ export default function PriceListsView({
                   </div>
 
                   {/* Field Mapping Grid */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3">
-                    <div className="font-bold text-slate-800">
+                  <div className="bg-crm-g50 border border-crm-g200 rounded-lg p-4 space-y-3">
+                    <div className="font-bold text-crm-g800">
                       نگاشت ستون‌های فایل اکسل به فیلدهای سیستم (ورودی اکسل ← ستون دیتابیس):
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
@@ -952,7 +952,7 @@ export default function PriceListsView({
                             ]),
                       ].map((field) => (
                         <div key={field.key} className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-[11px] font-semibold text-crm-g700">
                             {field.label}
                           </label>
                           <select
@@ -963,7 +963,7 @@ export default function PriceListsView({
                                 [field.key]: e.target.value,
                               }))
                             }
-                            className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#009688]"
+                            className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#E56B1E]"
                           >
                             <option value="">-- بدون اتصال --</option>
                             {activeSheet.headers.map((h) => (
@@ -978,24 +978,24 @@ export default function PriceListsView({
                   </div>
 
                   {/* Preview First 5 Rows */}
-                  <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                  <div className="border border-crm-g200 rounded-lg overflow-x-auto">
                     <table className="w-full text-right border-collapse text-[11px]">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                           {activeSheet.headers.map((h) => (
-                            <th key={h} className="py-2 px-3 border-l border-slate-200 whitespace-nowrap">
+                            <th key={h} className="py-2 px-3 border-l border-crm-g200 whitespace-nowrap">
                               {h}
                             </th>
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-crm-g100">
                         {activeSheet.rows.slice(0, 5).map((r, rIdx) => (
                           <tr key={rIdx}>
                             {r.map((cell, cIdx) => (
                               <td
                                 key={cIdx}
-                                className="py-1.5 px-3 border-l border-slate-100 text-slate-700 whitespace-nowrap font-mono tabular-nums"
+                                className="py-1.5 px-3 border-l border-crm-g100 text-crm-g700 whitespace-nowrap font-mono tabular-nums"
                               >
                                 {cell}
                               </td>
@@ -1009,16 +1009,16 @@ export default function PriceListsView({
               )}
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-              <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 text-slate-400" />
+            <div className="px-5 py-3.5 bg-crm-g50 border-t border-crm-g200 flex items-center justify-between">
+              <div className="text-[11px] text-crm-g500 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 text-crm-g400" />
                 <span>کالاهای دارای SKU مشابه به‌روزرسانی و کالاهای جدید به کاتالوگ اضافه می‌شوند.</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIsExcelModalOpen(false)}
-                  className="px-4 py-2 bg-white border border-slate-300 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs font-medium text-crm-g700 hover:bg-crm-g100 cursor-pointer"
                 >
                   انصراف
                 </button>
@@ -1026,7 +1026,7 @@ export default function PriceListsView({
                   type="button"
                   disabled={!activeSheet || isImportingExcel}
                   onClick={handleConfirmExcelImport}
-                  className="px-5 py-2 bg-[#00a86b] hover:bg-[#008f5a] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                  className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-2 cursor-pointer"
                 >
                   {isImportingExcel && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>ثبت و ایمپورت نهایی</span>
@@ -1039,17 +1039,17 @@ export default function PriceListsView({
 
       {/* ==================== ADD PRODUCT MODAL ==================== */}
       {isAddProductOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
           <form
             onSubmit={handleAddProduct}
-            className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-lg overflow-hidden text-right"
+            className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-lg overflow-hidden text-right"
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">افزودن کالای جدید به لیست‌های قیمت</h2>
+            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-crm-g900">افزودن کالای جدید به لیست‌های قیمت</h2>
               <button
                 type="button"
                 onClick={() => setIsAddProductOpen(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="text-crm-g400 hover:text-crm-g700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1057,47 +1057,47 @@ export default function PriceListsView({
             <div className="p-5 space-y-3.5 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کد کالا (SKU) *</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">کد کالا (SKU) *</label>
                   <input
                     type="text"
                     required
                     value={newSku}
                     onChange={(e) => setNewSku(e.target.value)}
                     placeholder="مثال: SP-800"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کد در حسابداری</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">کد در حسابداری</label>
                   <input
                     type="text"
                     value={newAccCode}
                     onChange={(e) => setNewAccCode(e.target.value)}
                     placeholder="مثال: 105009"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">عنوان کالا *</label>
+                <label className="block font-semibold text-crm-g700 mb-1">عنوان کالا *</label>
                 <input
                   type="text"
                   required
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="نام دقیق محصول"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">واحد</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">واحد</label>
                   <select
                     value={newUnit}
                     onChange={(e) => setNewUnit(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-md bg-white"
+                    className="w-full px-2.5 py-2 border border-crm-g300 rounded-md bg-white"
                   >
                     <option value="بسته">بسته</option>
                     <option value="کارتن">کارتن</option>
@@ -1107,52 +1107,52 @@ export default function PriceListsView({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">موجودی انبار</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">موجودی انبار</label>
                   <input
                     type="number"
                     value={newStock}
                     onChange={(e) => setNewStock(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">قیمت پایه (ریال) *</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">قیمت پایه (ریال) *</label>
                   <input
                     type="number"
                     required
                     value={newBasePrice}
                     onChange={(e) => setNewBasePrice(e.target.value)}
                     placeholder="15000000"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">دسته‌بندی</label>
+                <label className="block font-semibold text-crm-g700 mb-1">دسته‌بندی</label>
                 <input
                   type="text"
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
-              <p className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded border border-slate-200">
+              <p className="text-[11px] text-crm-g500 bg-crm-g50 p-2.5 rounded border border-crm-g200">
                 پس از ثبت، قیمت این کالا به‌صورت خودکار برای هر ۵ لیست قیمت (A تا E) بر اساس درصد تخفیف هر گرید محاسبه می‌شود و بعداً می‌توانید هر گرید را جداگانه ویرایش کنید.
               </p>
             </div>
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-5 py-3 bg-crm-g50 border-t border-crm-g200 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsAddProductOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-700 cursor-pointer"
+                className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs text-crm-g700 cursor-pointer"
               >
                 انصراف
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md text-xs font-semibold cursor-pointer"
+                className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md text-xs font-semibold cursor-pointer"
               >
                 ذخیره کالا
               </button>
@@ -1163,17 +1163,17 @@ export default function PriceListsView({
 
       {/* ==================== ADD PRICE LIST MODAL ==================== */}
       {isAddListOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
           <form
             onSubmit={handleAddPriceList}
-            className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-md overflow-hidden text-right"
+            className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-md overflow-hidden text-right"
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">تعریف لیست قیمت / گرید جدید</h2>
+            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-crm-g900">تعریف لیست قیمت / گرید جدید</h2>
               <button
                 type="button"
                 onClick={() => setIsAddListOpen(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="text-crm-g400 hover:text-crm-g700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1181,31 +1181,31 @@ export default function PriceListsView({
             <div className="p-5 space-y-3.5 text-xs">
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کد گرید *</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">کد گرید *</label>
                   <input
                     type="text"
                     required
                     value={newListCode}
                     onChange={(e) => setNewListCode(e.target.value)}
                     placeholder="مثال: F یا VIP"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">عنوان لیست قیمت *</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">عنوان لیست قیمت *</label>
                   <input
                     type="text"
                     required
                     value={newListName}
                     onChange={(e) => setNewListName(e.target.value)}
                     placeholder="مثال: لیست قیمت VIP صادراتی"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-crm-g700 mb-1">
                   درصد تخفیف اولیه نسبت به قیمت پایه
                 </label>
                 <input
@@ -1214,32 +1214,32 @@ export default function PriceListsView({
                   max="90"
                   value={newListDiscount}
                   onChange={(e) => setNewListDiscount(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">توضیحات</label>
+                <label className="block font-semibold text-crm-g700 mb-1">توضیحات</label>
                 <textarea
                   rows={2}
                   value={newListDesc}
                   onChange={(e) => setNewListDesc(e.target.value)}
                   placeholder="توضیح مخاطب هدف این گرید"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                 />
               </div>
             </div>
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-5 py-3 bg-crm-g50 border-t border-crm-g200 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsAddListOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-700 cursor-pointer"
+                className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs text-crm-g700 cursor-pointer"
               >
                 انصراف
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md text-xs font-semibold cursor-pointer"
+                className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md text-xs font-semibold cursor-pointer"
               >
                 ایجاد لیست قیمت
               </button>

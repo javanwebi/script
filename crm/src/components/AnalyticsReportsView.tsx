@@ -256,25 +256,25 @@ export default function AnalyticsReportsView({
   const currentCustomConfig = customReports.find((r) => r.id === activeTab);
 
   return (
-    <div className="flex-1 bg-[#f8fafc] min-h-screen flex flex-col font-sans select-none text-right text-slate-800" dir="rtl">
+    <div className="flex-1 bg-[#F6F6F7] min-h-screen flex flex-col font-sans select-none text-right text-crm-g800" dir="rtl">
       {/* ================= 1. TOP HEADER & FILTER CONTROLS ================= */}
-      <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 flex flex-col gap-4 shadow-2xs">
+      <div className="bg-white border-b border-crm-g200 px-4 sm:px-6 py-4 flex flex-col gap-4 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Title and Help link */}
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-50 text-[#009688] flex items-center justify-center font-bold shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-crm-brand-soft text-[#E56B1E] flex items-center justify-center font-bold shadow-xs">
               <TrendingUp className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-black text-[#009688] tracking-tight">
+                <h1 className="text-xl font-black text-[#E56B1E] tracking-tight">
                   گزارشات دیدار
                 </h1>
-                <span className="text-[11px] font-bold bg-teal-50 text-[#009688] border border-teal-200/80 px-2 py-0.5 rounded-full font-mono">
+                <span className="text-[11px] font-bold bg-crm-brand-soft text-[#E56B1E] border border-crm-brand-line/80 px-2 py-0.5 rounded-full font-mono">
                   {toPersianDigits(6 + customReports.length)} نوع گزارش آماده
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 تحلیل جامع، بلادرنگ و دقیق عملکرد فروش، سرنخ‌ها، فعالیت‌ها و شاخص‌های مالی CRM دیدار
               </p>
             </div>
@@ -282,7 +282,7 @@ export default function AnalyticsReportsView({
             <button
               type="button"
               onClick={() => setIsHelpModalOpen(true)}
-              className="flex items-center gap-1 text-xs text-[#0288d1] hover:text-[#01579b] transition-colors cursor-pointer mr-2 font-medium"
+              className="flex items-center gap-1 text-xs text-[#2F6690] hover:text-[#01579b] transition-colors cursor-pointer mr-2 font-medium"
             >
               <HelpCircle className="w-3.5 h-3.5" />
               <span>راهنما</span>
@@ -295,7 +295,7 @@ export default function AnalyticsReportsView({
             <button
               type="button"
               onClick={() => setIsCustomBuilderOpen(true)}
-              className="flex items-center gap-1.5 bg-[#009688] hover:bg-[#00796b] text-white px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs hover:shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 bg-[#E56B1E] hover:bg-[#CC5C15] text-white px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs hover:shadow-xs cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
               <span>گزارش جدید</span>
@@ -306,9 +306,9 @@ export default function AnalyticsReportsView({
               type="button"
               onClick={handleExportCSV}
               disabled={isExporting}
-              className="flex items-center gap-1.5 bg-white border border-slate-300 hover:border-[#009688] text-slate-700 hover:text-[#009688] px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
+              className="flex items-center gap-1.5 bg-white border border-crm-g300 hover:border-[#E56B1E] text-crm-g700 hover:text-[#E56B1E] px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
             >
-              <Download className={`w-3.5 h-3.5 ${isExporting ? 'animate-bounce text-[#009688]' : ''}`} />
+              <Download className={`w-3.5 h-3.5 ${isExporting ? 'animate-bounce text-[#E56B1E]' : ''}`} />
               <span>خروجی اکسل</span>
             </button>
 
@@ -316,7 +316,7 @@ export default function AnalyticsReportsView({
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 bg-white border border-slate-300 hover:border-slate-400 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shadow-2xs cursor-pointer"
+              className="flex items-center gap-1.5 bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g700 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shadow-2xs cursor-pointer"
               title="چاپ یا ذخیره PDF"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -328,7 +328,7 @@ export default function AnalyticsReportsView({
               <button
                 type="button"
                 onClick={onBackToDeals}
-                className="flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 border border-slate-200 hover:bg-slate-50 px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer"
+                className="flex items-center gap-1 text-xs text-crm-g600 hover:text-crm-g900 border border-crm-g200 hover:bg-crm-g50 px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer"
               >
                 <span>بازگشت به کاریز</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -338,7 +338,7 @@ export default function AnalyticsReportsView({
         </div>
 
         {/* Global Filter Toolbar */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-crm-g100 text-xs">
           {/* 1. Timeframe dropdown */}
           <div className="relative">
             <button
@@ -348,17 +348,17 @@ export default function AnalyticsReportsView({
                 setIsPipelineOpen(false);
                 setIsUserOpen(false);
               }}
-              className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[140px] justify-between"
+              className="bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g800 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[140px] justify-between"
             >
               <div className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                <Calendar className="w-3.5 h-3.5 text-crm-g500" />
                 <span className="font-medium text-xs">{selectedTimeframe}</span>
               </div>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-crm-g400" />
             </button>
 
             {isTimeframeOpen && (
-              <div className="absolute right-0 mt-1 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30 text-right">
+              <div className="absolute right-0 mt-1 w-44 bg-white border border-crm-g200 rounded-xl shadow-lg py-1 z-30 text-right">
                 {timeframes.map((tf) => (
                   <button
                     key={tf}
@@ -367,8 +367,8 @@ export default function AnalyticsReportsView({
                       setSelectedTimeframe(tf);
                       setIsTimeframeOpen(false);
                     }}
-                    className={`w-full text-right px-3 py-1.5 hover:bg-slate-50 transition-colors text-xs ${
-                      selectedTimeframe === tf ? 'bg-teal-50 text-[#009688] font-bold' : 'text-slate-700'
+                    className={`w-full text-right px-3 py-1.5 hover:bg-crm-g50 transition-colors text-xs ${
+                      selectedTimeframe === tf ? 'bg-crm-brand-soft text-[#E56B1E] font-bold' : 'text-crm-g700'
                     }`}
                   >
                     {tf}
@@ -387,26 +387,26 @@ export default function AnalyticsReportsView({
                 setIsTimeframeOpen(false);
                 setIsUserOpen(false);
               }}
-              className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[130px] justify-between"
+              className="bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g800 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[130px] justify-between"
             >
               <span className="font-medium text-xs">
                 {selectedPipelineId === 'all'
                   ? 'همه کاریزها'
                   : pipelines.find((p) => p.id === selectedPipelineId)?.name || 'کاریز انتخابی'}
               </span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-crm-g400" />
             </button>
 
             {isPipelineOpen && (
-              <div className="absolute right-0 mt-1 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30 text-right">
+              <div className="absolute right-0 mt-1 w-44 bg-white border border-crm-g200 rounded-xl shadow-lg py-1 z-30 text-right">
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedPipelineId('all');
                     setIsPipelineOpen(false);
                   }}
-                  className={`w-full text-right px-3 py-1.5 hover:bg-slate-50 text-xs ${
-                    selectedPipelineId === 'all' ? 'bg-teal-50 text-[#009688] font-bold' : 'text-slate-700'
+                  className={`w-full text-right px-3 py-1.5 hover:bg-crm-g50 text-xs ${
+                    selectedPipelineId === 'all' ? 'bg-crm-brand-soft text-[#E56B1E] font-bold' : 'text-crm-g700'
                   }`}
                 >
                   همه کاریزها
@@ -419,8 +419,8 @@ export default function AnalyticsReportsView({
                       setSelectedPipelineId(p.id);
                       setIsPipelineOpen(false);
                     }}
-                    className={`w-full text-right px-3 py-1.5 hover:bg-slate-50 text-xs ${
-                      selectedPipelineId === p.id ? 'bg-teal-50 text-[#009688] font-bold' : 'text-slate-700'
+                    className={`w-full text-right px-3 py-1.5 hover:bg-crm-g50 text-xs ${
+                      selectedPipelineId === p.id ? 'bg-crm-brand-soft text-[#E56B1E] font-bold' : 'text-crm-g700'
                     }`}
                   >
                     {p.name}
@@ -439,14 +439,14 @@ export default function AnalyticsReportsView({
                 setIsTimeframeOpen(false);
                 setIsPipelineOpen(false);
               }}
-              className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[120px] justify-between"
+              className="bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g800 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[120px] justify-between"
             >
               <span className="font-medium text-xs">{selectedUser}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-crm-g400" />
             </button>
 
             {isUserOpen && (
-              <div className="absolute right-0 mt-1 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30 text-right">
+              <div className="absolute right-0 mt-1 w-40 bg-white border border-crm-g200 rounded-xl shadow-lg py-1 z-30 text-right">
                 {userOptions.map((u) => (
                   <button
                     key={u}
@@ -455,8 +455,8 @@ export default function AnalyticsReportsView({
                       setSelectedUser(u);
                       setIsUserOpen(false);
                     }}
-                    className={`w-full text-right px-3 py-1.5 hover:bg-slate-50 text-xs ${
-                      selectedUser === u ? 'bg-teal-50 text-[#009688] font-bold' : 'text-slate-700'
+                    className={`w-full text-right px-3 py-1.5 hover:bg-crm-g50 text-xs ${
+                      selectedUser === u ? 'bg-crm-brand-soft text-[#E56B1E] font-bold' : 'text-crm-g700'
                     }`}
                   >
                     {u}
@@ -467,14 +467,14 @@ export default function AnalyticsReportsView({
           </div>
 
           {/* 4. Status Filter Pills */}
-          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg mr-auto">
+          <div className="flex items-center gap-1 bg-crm-g100 p-0.5 rounded-lg mr-auto">
             <button
               type="button"
               onClick={() => setSelectedStatus('all')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                 selectedStatus === 'all'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs'
+                  : 'text-crm-g600 hover:text-crm-g900'
               }`}
             >
               همه وضعیت‌ها
@@ -484,8 +484,8 @@ export default function AnalyticsReportsView({
               onClick={() => setSelectedStatus('Won')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                 selectedStatus === 'Won'
-                  ? 'bg-emerald-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-crm-success text-white shadow-2xs'
+                  : 'text-crm-g600 hover:text-crm-g900'
               }`}
             >
               موفق (برنده)
@@ -495,8 +495,8 @@ export default function AnalyticsReportsView({
               onClick={() => setSelectedStatus('Lost')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                 selectedStatus === 'Lost'
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-crm-danger text-white shadow-2xs'
+                  : 'text-crm-g600 hover:text-crm-g900'
               }`}
             >
               ناموفق
@@ -506,8 +506,8 @@ export default function AnalyticsReportsView({
               onClick={() => setSelectedStatus('Pending')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                 selectedStatus === 'Pending'
-                  ? 'bg-amber-500 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-crm-warning text-white shadow-2xs'
+                  : 'text-crm-g600 hover:text-crm-g900'
               }`}
             >
               در جریان
@@ -522,18 +522,18 @@ export default function AnalyticsReportsView({
           {/* Card 1: درآمد محقق شده */}
           <div
             onClick={() => handleOpenDrillDown('معاملات برنده و موفق', filteredDeals.filter((d) => d.status === 'Won' || d.amount > 0))}
-            className="bg-white rounded-2xl p-4 border border-emerald-200/80 shadow-2xs space-y-1.5 cursor-pointer hover:border-emerald-500 transition-all group"
+            className="bg-white rounded-2xl p-4 border border-crm-success-soft/80 shadow-2xs space-y-1.5 cursor-pointer hover:border-crm-success transition-all group"
           >
-            <div className="flex items-center justify-between text-slate-500 text-xs">
+            <div className="flex items-center justify-between text-crm-g500 text-xs">
               <span>فروش محقق شده</span>
-              <div className="w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs">
+              <div className="w-6 h-6 rounded-full bg-crm-success-soft text-crm-success flex items-center justify-center font-bold text-xs">
                 ✓
               </div>
             </div>
-            <div className="text-base sm:text-lg font-black text-slate-900 font-mono group-hover:text-emerald-700 transition-colors">
+            <div className="text-base sm:text-lg font-black text-crm-g900 font-mono group-hover:text-crm-success transition-colors">
               {toPersianDigits(formatIRR(metrics.wonAmount))}
             </div>
-            <div className="text-[11px] text-emerald-700 font-medium">
+            <div className="text-[11px] text-crm-success font-medium">
               {toPersianDigits(metrics.wonCount)} معامله نهایی شده
             </div>
           </div>
@@ -541,30 +541,30 @@ export default function AnalyticsReportsView({
           {/* Card 2: کل گردش مالی کاریز */}
           <div
             onClick={() => handleOpenDrillDown('کل معاملات کاریز', filteredDeals)}
-            className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-1.5 cursor-pointer hover:border-[#009688] transition-all group"
+            className="bg-white rounded-2xl p-4 border border-crm-g200 shadow-2xs space-y-1.5 cursor-pointer hover:border-[#E56B1E] transition-all group"
           >
-            <div className="flex items-center justify-between text-slate-500 text-xs">
+            <div className="flex items-center justify-between text-crm-g500 text-xs">
               <span>ارزش کل کاریز</span>
-              <DollarSign className="w-4 h-4 text-blue-500" />
+              <DollarSign className="w-4 h-4 text-crm-info" />
             </div>
-            <div className="text-base sm:text-lg font-black text-slate-900 font-mono group-hover:text-[#009688] transition-colors">
+            <div className="text-base sm:text-lg font-black text-crm-g900 font-mono group-hover:text-[#E56B1E] transition-colors">
               {toPersianDigits(formatIRR(metrics.totalAmount))}
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-crm-g500">
               ارزش مجموع معاملات باز و بسته
             </div>
           </div>
 
           {/* Card 3: نرخ تبدیل به خریدار (Win Rate %) */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-1.5">
-            <div className="flex items-center justify-between text-slate-500 text-xs">
+          <div className="bg-white rounded-2xl p-4 border border-crm-g200 shadow-2xs space-y-1.5">
+            <div className="flex items-center justify-between text-crm-g500 text-xs">
               <span>نرخ تبدیل به خریدار</span>
-              <Target className="w-4 h-4 text-amber-500" />
+              <Target className="w-4 h-4 text-crm-warning" />
             </div>
-            <div className="text-base sm:text-lg font-black text-slate-900 font-mono text-amber-600">
+            <div className="text-base sm:text-lg font-black text-crm-g900 font-mono text-crm-warning">
               %{toPersianDigits(metrics.winRate)}
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-crm-g500">
               نسبت برنده به کل سرنخ‌ها
             </div>
           </div>
@@ -572,45 +572,45 @@ export default function AnalyticsReportsView({
           {/* Card 4: معاملات باز در جریان */}
           <div
             onClick={() => handleOpenDrillDown('معاملات باز در جریان', filteredDeals.filter((d) => d.status !== 'Won' && d.status !== 'Lost'))}
-            className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-1.5 cursor-pointer hover:border-purple-400 transition-all group"
+            className="bg-white rounded-2xl p-4 border border-crm-g200 shadow-2xs space-y-1.5 cursor-pointer hover:border-crm-info transition-all group"
           >
-            <div className="flex items-center justify-between text-slate-500 text-xs">
+            <div className="flex items-center justify-between text-crm-g500 text-xs">
               <span>معاملات باز در جریان</span>
-              <Layers className="w-4 h-4 text-purple-500" />
+              <Layers className="w-4 h-4 text-crm-info" />
             </div>
-            <div className="text-base sm:text-lg font-black text-slate-900 font-mono group-hover:text-purple-700 transition-colors">
+            <div className="text-base sm:text-lg font-black text-crm-g900 font-mono group-hover:text-crm-info transition-colors">
               {toPersianDigits(metrics.pendingCount)}
             </div>
-            <div className="text-[11px] text-purple-600 font-medium">
+            <div className="text-[11px] text-crm-info font-medium">
               در حال پیگیری و مذاکره
             </div>
           </div>
 
           {/* Card 5: میانگین ارزش هر معامله */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-1.5">
-            <div className="flex items-center justify-between text-slate-500 text-xs">
+          <div className="bg-white rounded-2xl p-4 border border-crm-g200 shadow-2xs space-y-1.5">
+            <div className="flex items-center justify-between text-crm-g500 text-xs">
               <span>میانگین ارزش معامله</span>
-              <Sparkles className="w-4 h-4 text-[#009688]" />
+              <Sparkles className="w-4 h-4 text-[#E56B1E]" />
             </div>
-            <div className="text-base sm:text-lg font-black text-slate-900 font-mono">
+            <div className="text-base sm:text-lg font-black text-crm-g900 font-mono">
               {toPersianDigits(formatIRR(metrics.avgDealSize))}
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-crm-g500">
               IRR به ازای هر مشتری
             </div>
           </div>
         </div>
 
         {/* ================= 3. REPORT CATEGORIES TAB NAVIGATION ================= */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 shadow-2xs flex items-center flex-wrap gap-1 text-xs font-bold">
+        <div className="bg-white rounded-2xl border border-crm-g200 p-1.5 shadow-2xs flex items-center flex-wrap gap-1 text-xs font-bold">
           {/* 1. قیف فروش */}
           <button
             type="button"
             onClick={() => setActiveTab('funnel')}
             className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'funnel'
-                ? 'bg-[#009688] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#E56B1E] text-white shadow-xs'
+                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
             }`}
           >
             <Layers className="w-4 h-4" />
@@ -623,8 +623,8 @@ export default function AnalyticsReportsView({
             onClick={() => setActiveTab('lostReasons')}
             className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'lostReasons'
-                ? 'bg-[#009688] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#E56B1E] text-white shadow-xs'
+                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
             }`}
           >
             <AlertCircle className="w-4 h-4" />
@@ -637,8 +637,8 @@ export default function AnalyticsReportsView({
             onClick={() => setActiveTab('sources')}
             className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'sources'
-                ? 'bg-[#009688] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#E56B1E] text-white shadow-xs'
+                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
             }`}
           >
             <PieIcon className="w-4 h-4" />
@@ -651,8 +651,8 @@ export default function AnalyticsReportsView({
             onClick={() => setActiveTab('team')}
             className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'team'
-                ? 'bg-[#009688] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#E56B1E] text-white shadow-xs'
+                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
             }`}
           >
             <Users className="w-4 h-4" />
@@ -665,8 +665,8 @@ export default function AnalyticsReportsView({
             onClick={() => setActiveTab('activities')}
             className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'activities'
-                ? 'bg-[#009688] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#E56B1E] text-white shadow-xs'
+                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
             }`}
           >
             <PhoneCall className="w-4 h-4" />
@@ -679,8 +679,8 @@ export default function AnalyticsReportsView({
             onClick={() => setActiveTab('products')}
             className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'products'
-                ? 'bg-[#009688] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#E56B1E] text-white shadow-xs'
+                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
             }`}
           >
             <Package className="w-4 h-4" />
@@ -695,8 +695,8 @@ export default function AnalyticsReportsView({
               onClick={() => setActiveTab(cr.id)}
               className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === cr.id
-                  ? 'bg-teal-700 text-white shadow-xs'
-                  : 'text-teal-700 bg-teal-50/70 hover:bg-teal-100'
+                  ? 'bg-crm-brand-hover text-white shadow-xs'
+                  : 'text-crm-brand-hover bg-crm-brand-soft/70 hover:bg-crm-brand-soft'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -806,57 +806,57 @@ export default function AnalyticsReportsView({
 
       {/* ================= 7. HELP MODAL ================= */}
       {isHelpModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs font-sans text-right" dir="rtl">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-crm-g900/60 backdrop-blur-xs font-sans text-right" dir="rtl">
+          <div className="bg-white rounded-2xl shadow-2xl border border-crm-g200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-6 py-4 border-b border-crm-g200 flex items-center justify-between bg-crm-g50/80">
               <div className="flex items-center gap-2">
-                <HelpCircle className="w-5 h-5 text-[#0288d1]" />
-                <h3 className="font-black text-slate-900 text-sm">راهنمای گزارشات CRM دیدار</h3>
+                <HelpCircle className="w-5 h-5 text-[#2F6690]" />
+                <h3 className="font-black text-crm-g900 text-sm">راهنمای گزارشات CRM دیدار</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsHelpModalOpen(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg text-crm-g400 hover:text-crm-g700 hover:bg-crm-g200/60 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-xs text-slate-700 leading-relaxed max-h-[70vh] overflow-y-auto">
+            <div className="p-6 space-y-4 text-xs text-crm-g700 leading-relaxed max-h-[70vh] overflow-y-auto">
               <div className="space-y-1">
-                <h4 className="font-bold text-slate-900 text-xs">۱. تحلیل قیف فروش (Funnel)</h4>
-                <p className="text-slate-600">
+                <h4 className="font-bold text-crm-g900 text-xs">۱. تحلیل قیف فروش (Funnel)</h4>
+                <p className="text-crm-g600">
                   قیف فروش نشان‌دهنده جریان حرکت معاملات در طول مراحل مختلف کاریز است. نرخ انتقال به مرحله بعد نشان می‌دهد در کدام مرحله ریزش بیش‌تری رخ می‌دهد.
                 </p>
               </div>
 
               <div className="space-y-1">
-                <h4 className="font-bold text-slate-900 text-xs">۲. علل ناموفق شدن (Lost Reasons)</h4>
-                <p className="text-slate-600">
+                <h4 className="font-bold text-crm-g900 text-xs">۲. علل ناموفق شدن (Lost Reasons)</h4>
+                <p className="text-crm-g600">
                   برای بهبود فرآیند فروش، دلایل باخت معاملات را به دقت تحلیل کنید تا عللی نظیر قیمت، رقبا یا ضعف پیگیری ریشه‌یابی و اصلاح شوند.
                 </p>
               </div>
 
               <div className="space-y-1">
-                <h4 className="font-bold text-slate-900 text-xs">۳. شیوه آشنایی و ROI</h4>
-                <p className="text-slate-600">
+                <h4 className="font-bold text-crm-g900 text-xs">۳. شیوه آشنایی و ROI</h4>
+                <p className="text-crm-g600">
                   با مقایسه فروش هر کانال (پیامک، سایت، تماس و...) می‌توانید بودجه تبلیغاتی خود را بر روی اثربخش‌ترین کانال‌های ورودی متمرکز کنید.
                 </p>
               </div>
 
               <div className="space-y-1">
-                <h4 className="font-bold text-slate-900 text-xs">۴. گزارش‌های سفارشی</h4>
-                <p className="text-slate-600">
+                <h4 className="font-bold text-crm-g900 text-xs">۴. گزارش‌های سفارشی</h4>
+                <p className="text-crm-g600">
                   با استفاده از دکمه «گزارش جدید» در بالای صفحه، می‌توانید هر نوع گزارش دلخواه بر اساس فیلدهای مختلف کاریز و نوع نمودار مد نظر خود را بسازید.
                 </p>
               </div>
             </div>
 
-            <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end">
+            <div className="px-6 py-3 border-t border-crm-g200 bg-crm-g50 flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setIsHelpModalOpen(false)}
-                className="px-5 py-1.5 rounded-lg bg-[#009688] hover:bg-[#00796b] text-white text-xs font-bold transition-colors cursor-pointer"
+                className="px-5 py-1.5 rounded-lg bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 متوجه شدم
               </button>

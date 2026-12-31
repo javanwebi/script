@@ -522,13 +522,13 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Shield className="w-5 h-5 text-teal-600" />
+          <h1 className="text-base sm:text-lg font-bold text-crm-g900 flex items-center gap-2">
+            <Shield className="w-5 h-5 text-crm-brand-hover" />
             <span>مدیریت کارکنان، نقش‌های سفارشی، وظایف روزانه و امنیت</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-crm-g500 mt-0.5">
             ثبت کارکنان واقعی، ساخت نقش با نام دلخواه و تیک‌زدن تک‌تک مجوزها، میز ارجاع وظایف روزانه به کارکنان و تاریخچه ممیزی
           </p>
         </div>
@@ -558,8 +558,8 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 onClick={() => setTab(t.id as any)}
                 className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   tab === t.id
-                    ? 'bg-[#1c2841] text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-[#2E2F33] text-white'
+                    : 'bg-crm-g100 text-crm-g700 hover:bg-crm-g200'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -575,8 +575,8 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
         <div
           className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
             notice.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
+              : 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -592,7 +592,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
       {/* TAB 1: USERS */}
       {tab === 'users' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-600">
+          <div className="flex items-center justify-between bg-crm-g50 border border-crm-g200 rounded-xl px-4 py-2.5 text-xs text-crm-g600">
             <span>
               تمام نام‌های لیست کارشناسان در معاملات، پیش‌فاکتورها، فعالیت‌ها و گزارش‌ها مستقیماً از لیست کارکنان فعال زیر تغذیه می‌شوند.
             </span>
@@ -600,7 +600,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
               <button
                 type="button"
                 onClick={() => setShowCreateUser(true)}
-                className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>افزودن کارمند جدید</span>
@@ -608,9 +608,9 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
             )}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">نام و نام کاربری</th>
                   <th className="py-3 px-3">نقش و واحد سازمانی</th>
@@ -621,7 +621,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <th className="py-3 px-3">عملیات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {staffUsers.map((u) => {
                   const uRoles = roles
                     .filter((r: any) => (u.roleIds || []).includes(r.id))
@@ -632,21 +632,21 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     (t) => t.assignedToUserId === u.id && t.status !== 'completed'
                   ).length;
                   return (
-                    <tr key={u.id} className="hover:bg-slate-50/70">
+                    <tr key={u.id} className="hover:bg-crm-g50/70">
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900">{u.fullName}</div>
-                        <div className="text-[11px] font-mono text-slate-500">
+                        <div className="font-bold text-crm-g900">{u.fullName}</div>
+                        <div className="text-[11px] font-mono text-crm-g500">
                           {u.username || u.email || '—'}
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-semibold text-slate-800">{uRoles || '—'}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="font-semibold text-crm-g800">{uRoles || '—'}</div>
+                        <div className="text-[11px] text-crm-g500">
                           {u.jobTitle ? `${u.jobTitle} · ` : ''}
                           {dept || '—'}
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-[11px] text-slate-700">
+                      <td className="py-3 px-3 text-[11px] text-crm-g700">
                         {u.dataScope === 'all'
                           ? 'کل سازمان'
                           : u.dataScope === 'department'
@@ -655,7 +655,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                           ? 'پرونده‌های ارجاع‌شده'
                           : 'فقط پرونده‌های خودش'}
                       </td>
-                      <td className="py-3 px-3 text-[11px] text-slate-600">
+                      <td className="py-3 px-3 text-[11px] text-crm-g600">
                         {u.commercialLimits ? (
                           <div className="space-y-0.5">
                             <div>
@@ -679,7 +679,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                             setTaskFilterAssignee(u.id);
                             setTab('daily_tasks');
                           }}
-                          className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer tabular-nums"
+                          className="text-[11px] font-semibold text-crm-brand-hover hover:underline cursor-pointer tabular-nums"
                         >
                           {toPersianDigits(openTasksCount)} وظیفه باز
                         </button>
@@ -688,8 +688,8 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
                             u.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                              ? 'bg-crm-success-soft text-crm-success border-crm-success-soft'
+                              : 'bg-crm-g100 text-crm-g500 border-crm-g200'
                           }`}
                         >
                           {u.isActive ? 'فعال' : 'غیرفعال'}
@@ -701,7 +701,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                             <button
                               type="button"
                               onClick={() => openEditUserModal(u)}
-                              className="px-2.5 py-1 border border-slate-200 hover:bg-slate-50 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer text-slate-700"
+                              className="px-2.5 py-1 border border-crm-g200 hover:bg-crm-g50 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer text-crm-g700"
                             >
                               <Edit3 className="w-3 h-3" />
                               <span>ویرایش / رمز</span>
@@ -711,7 +711,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                                 type="button"
                                 disabled={busyId === u.id}
                                 onClick={() => handleToggleUserActive(u.id, u.isActive)}
-                                className="px-2.5 py-1 border border-slate-200 hover:bg-slate-50 rounded text-[11px] font-semibold cursor-pointer text-slate-700"
+                                className="px-2.5 py-1 border border-crm-g200 hover:bg-crm-g50 rounded text-[11px] font-semibold cursor-pointer text-crm-g700"
                               >
                                 {u.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
                               </button>
@@ -731,12 +731,12 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
       {/* TAB 2: DAILY STAFF TASKS BOARD */}
       {tab === 'daily_tasks' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
               <select
                 value={taskFilterAssignee}
                 onChange={(e) => setTaskFilterAssignee(e.target.value)}
-                className="px-3 py-2 border border-slate-200 rounded-lg text-xs bg-white font-semibold text-slate-700"
+                className="px-3 py-2 border border-crm-g200 rounded-lg text-xs bg-white font-semibold text-crm-g700"
               >
                 <option value="all">همه کارکنان ({toPersianDigits(dailyTasks.length)})</option>
                 {staffUsers.map((u) => (
@@ -748,7 +748,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
               <select
                 value={taskFilterStatus}
                 onChange={(e) => setTaskFilterStatus(e.target.value)}
-                className="px-3 py-2 border border-slate-200 rounded-lg text-xs bg-white font-semibold text-slate-700"
+                className="px-3 py-2 border border-crm-g200 rounded-lg text-xs bg-white font-semibold text-crm-g700"
               >
                 <option value="all">همه وضعیت‌ها</option>
                 <option value="todo">در انتظار انجام</option>
@@ -769,31 +769,31 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
               <button
                 type="button"
                 onClick={() => downloadSampleDailyTasksTemplate()}
-                className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 border border-crm-g200 hover:bg-crm-g50 text-crm-g700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
-                <FileText className="w-3.5 h-3.5 text-slate-500" />
+                <FileText className="w-3.5 h-3.5 text-crm-g500" />
                 <span>فایل نمونه اکسل</span>
               </button>
               <button
                 type="button"
                 onClick={() => taskExcelInputRef.current?.click()}
-                className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 border border-crm-g200 hover:bg-crm-g50 text-crm-g700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 text-teal-600" />
+                <Upload className="w-3.5 h-3.5 text-crm-brand-hover" />
                 <span>ورود اکسل وظایف</span>
               </button>
               <button
                 type="button"
                 onClick={() => exportDailyTasksToExcel(filteredTasks)}
-                className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 border border-crm-g200 hover:bg-crm-g50 text-crm-g700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-crm-success" />
                 <span>خروجی اکسل وظایف</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowTaskModal(true)}
-                className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>تعریف و ارجاع وظیفه روزانه</span>
@@ -801,9 +801,9 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">عنوان و شرح وظیفه</th>
                   <th className="py-3 px-3">مسئول انجام</th>
@@ -814,10 +814,10 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <th className="py-3 px-3">عملیات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {filteredTasks.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <td colSpan={7} className="py-12 text-center text-crm-g400">
                       هنوز وظیفه روزانه‌ای در این فیلتر ثبت نشده است. با دکمه «تعریف و ارجاع وظیفه روزانه» کار امروز کارکنان را ثبت کنید.
                     </td>
                   </tr>
@@ -825,41 +825,41 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   filteredTasks.map((t) => {
                     const priorityBadge =
                       t.priority === 'urgent'
-                        ? { label: 'فوری', cls: 'text-rose-700 bg-rose-50 border-rose-200' }
+                        ? { label: 'فوری', cls: 'text-crm-danger bg-crm-danger-soft border-crm-danger-soft' }
                         : t.priority === 'high'
-                        ? { label: 'بالا', cls: 'text-amber-700 bg-amber-50 border-amber-200' }
+                        ? { label: 'بالا', cls: 'text-crm-warning bg-crm-warning-soft border-crm-warning-soft' }
                         : t.priority === 'low'
-                        ? { label: 'پایین', cls: 'text-slate-600 bg-slate-50 border-slate-200' }
-                        : { label: 'متوسط', cls: 'text-sky-700 bg-sky-50 border-sky-200' };
+                        ? { label: 'پایین', cls: 'text-crm-g600 bg-crm-g50 border-crm-g200' }
+                        : { label: 'متوسط', cls: 'text-crm-info bg-crm-info-soft border-crm-info-soft' };
 
                     const statusBadge =
                       t.status === 'completed'
-                        ? { label: 'انجام شده', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                        ? { label: 'انجام شده', cls: 'bg-crm-success-soft text-crm-success border-crm-success-soft' }
                         : t.status === 'in_progress'
-                        ? { label: 'در حال انجام', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+                        ? { label: 'در حال انجام', cls: 'bg-crm-info-soft text-crm-info border-crm-info-soft' }
                         : t.status === 'blocked'
-                        ? { label: 'متوقف', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
-                        : { label: 'در انتظار انجام', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+                        ? { label: 'متوقف', cls: 'bg-crm-danger-soft text-crm-danger border-crm-danger-soft' }
+                        : { label: 'در انتظار انجام', cls: 'bg-crm-warning-soft text-crm-warning border-crm-warning-soft' };
 
                     return (
-                      <tr key={t.id} className="hover:bg-slate-50/70">
+                      <tr key={t.id} className="hover:bg-crm-g50/70">
                         <td className="py-3 px-3 max-w-xs">
-                          <div className="font-bold text-slate-900">{t.title}</div>
+                          <div className="font-bold text-crm-g900">{t.title}</div>
                           {t.description && (
-                            <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                            <div className="text-[11px] text-crm-g500 mt-0.5 leading-relaxed">
                               {t.description}
                             </div>
                           )}
                           {(t.relatedEntityTitle || t.contactName || t.dealTitle) && (
-                            <div className="text-[11px] text-teal-700 mt-0.5 font-medium">
+                            <div className="text-[11px] text-crm-brand-hover mt-0.5 font-medium">
                               مرتبط با: {t.relatedEntityTitle || t.contactName || t.dealTitle}
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-3 font-semibold text-slate-800">{t.assignedToName}</td>
-                        <td className="py-3 px-3 text-slate-600">{t.assignedByName}</td>
+                        <td className="py-3 px-3 font-semibold text-crm-g800">{t.assignedToName}</td>
+                        <td className="py-3 px-3 text-crm-g600">{t.assignedByName}</td>
                         <td className="py-3 px-3">
-                          <div className="font-semibold text-slate-800 tabular-nums">
+                          <div className="font-semibold text-crm-g800 tabular-nums">
                             {toPersianDigits(t.dueDate || t.dueDateJalali || '-')}
                           </div>
                           <span
@@ -875,11 +875,11 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                         </td>
                         <td className="py-3 px-3 max-w-xs">
                           {t.completionReport ? (
-                            <div className="text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded p-2">
+                            <div className="text-[11px] text-crm-g700 bg-crm-g50 border border-crm-g200 rounded p-2">
                               {t.completionReport}
                             </div>
                           ) : (
-                            <span className="text-slate-400 text-[11px]">گزارشی ثبت نشده</span>
+                            <span className="text-crm-g400 text-[11px]">گزارشی ثبت نشده</span>
                           )}
                         </td>
                         <td className="py-3 px-3">
@@ -889,7 +889,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                                 type="button"
                                 disabled={busyId === t.id}
                                 onClick={() => handleUpdateTaskStatus(t, 'in_progress')}
-                                className="px-2 py-1 border border-sky-200 bg-sky-50 text-sky-700 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 border border-crm-info-soft bg-crm-info-soft text-crm-info rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                               >
                                 <Clock className="w-3 h-3" /> شروع
                               </button>
@@ -902,7 +902,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                                   setReportingTask(t);
                                   setCompletionReportText(t.completionReport || '');
                                 }}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1 bg-crm-success hover:bg-crm-success text-white rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                               >
                                 <Check className="w-3 h-3" /> ثبت انجام کار
                               </button>
@@ -912,7 +912,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                                 type="button"
                                 disabled={busyId === t.id}
                                 onClick={() => handleDeleteDailyTask(t.id)}
-                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                className="p-1 text-crm-g400 hover:text-crm-danger cursor-pointer"
                                 title="حذف وظیفه"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -933,7 +933,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
       {/* TAB 3: ROLES & CUSTOM PERMISSION MATRIX */}
       {tab === 'roles' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-600">
+          <div className="flex items-center justify-between bg-crm-g50 border border-crm-g200 rounded-xl px-4 py-2.5 text-xs text-crm-g600">
             <span>
               مدیر اصلی می‌تواند نقش جدید با نام دلخواه بسازد یا مجوزهای هر نقش را روی تمام ۲۲ بخش CRM به صورت تکی تیک بزند.
             </span>
@@ -941,7 +941,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
               <button
                 type="button"
                 onClick={openCreateRoleModal}
-                className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>ساخت نقش سفارشی جدید</span>
@@ -957,17 +957,17 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
               return (
                 <div
                   key={r.id}
-                  className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between space-y-3 text-xs"
+                  className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col justify-between space-y-3 text-xs"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="font-bold text-slate-900 text-sm">{r.name}</div>
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                      <div className="font-bold text-crm-g900 text-sm">{r.name}</div>
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-crm-g100 text-crm-g600">
                         {r.isSystemRole ? 'سیستمی' : 'سفارشی'} · {r.code}
                       </span>
                     </div>
-                    <p className="text-slate-600 leading-relaxed">{r.description}</p>
-                    <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
+                    <p className="text-crm-g600 leading-relaxed">{r.description}</p>
+                    <div className="pt-2 border-t border-crm-g100 text-[11px] text-crm-g500 space-y-1">
                       <div>
                         بخش‌های دارای دسترسی: {toPersianDigits(activeModuleCount)} از{' '}
                         {toPersianDigits(CRM_MODULES_LIST.length)} ماژول
@@ -986,13 +986,13 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   </div>
 
                   {session.effective.isSuperAdmin && (
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div className="pt-2 border-t border-crm-g100 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => openEditRoleModal(r)}
-                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 bg-crm-g100 hover:bg-crm-g200 text-crm-g800 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Edit3 className="w-3.5 h-3.5 text-teal-700" />
+                        <Edit3 className="w-3.5 h-3.5 text-crm-brand-hover" />
                         <span>ویرایش نام و ماتریس مجوزها</span>
                       </button>
                       {!r.isSystemRole && (
@@ -1000,7 +1000,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                           type="button"
                           disabled={busyId === r.id}
                           onClick={() => handleDeleteCustomRole(r.id, r.name)}
-                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                          className="p-1.5 text-crm-danger hover:bg-crm-danger-soft rounded-lg cursor-pointer"
                           title="حذف نقش سفارشی"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1017,9 +1017,9 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
 
       {/* TAB 4: APPROVALS */}
       {tab === 'approvals' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+        <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
           <table className="w-full text-right text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+            <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
               <tr>
                 <th className="py-3 px-3">موضوع</th>
                 <th className="py-3 px-3">شرح و دلیل درخواست</th>
@@ -1028,18 +1028,18 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 <th className="py-3 px-3">اقدام مدیر</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {approvals.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-slate-400">
+                  <td colSpan={5} className="py-10 text-center text-crm-g400">
                     درخواست تاییدی ثبت نشده است.
                   </td>
                 </tr>
               ) : (
                 approvals.map((a: any) => (
                   <tr key={a.id}>
-                    <td className="py-3 px-3 font-bold text-slate-900">{a.entityTitle}</td>
-                    <td className="py-3 px-3 text-slate-700">{a.reason}</td>
+                    <td className="py-3 px-3 font-bold text-crm-g900">{a.entityTitle}</td>
+                    <td className="py-3 px-3 text-crm-g700">{a.reason}</td>
                     <td className="py-3 px-3">{a.requestedByName}</td>
                     <td className="py-3 px-3">{a.status}</td>
                     <td className="py-3 px-3">
@@ -1049,7 +1049,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                             type="button"
                             disabled={busyId === a.id}
                             onClick={() => handleDecideApproval(a.id, 'approved')}
-                            className="px-2.5 py-1 bg-emerald-600 text-white rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1 bg-crm-success text-white rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" /> تایید
                           </button>
@@ -1057,13 +1057,13 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                             type="button"
                             disabled={busyId === a.id}
                             onClick={() => handleDecideApproval(a.id, 'rejected')}
-                            className="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1 bg-crm-danger-soft text-crm-danger border border-crm-danger-soft rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <XCircle className="w-3.5 h-3.5" /> رد
                           </button>
                         </div>
                       ) : (
-                        <span className="text-[11px] text-slate-500">{a.decisionByName || '—'}</span>
+                        <span className="text-[11px] text-crm-g500">{a.decisionByName || '—'}</span>
                       )}
                     </td>
                   </tr>
@@ -1077,24 +1077,24 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
       {/* TAB 5: SESSIONS & SECURITY AUDIT LOGS */}
       {tab === 'security' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-            <h2 className="text-sm font-bold text-slate-800">نشست‌های فعال</h2>
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-bold text-crm-g800">نشست‌های فعال</h2>
             {sessions.length === 0 ? (
-              <div className="text-slate-400 py-6 text-center">نشست فعالی یافت نشد.</div>
+              <div className="text-crm-g400 py-6 text-center">نشست فعالی یافت نشد.</div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-crm-g100">
                 {sessions.map((s) => (
                   <div key={s.id} className="py-2.5 flex items-center justify-between gap-2">
                     <div>
-                      <div className="font-bold text-slate-800">
+                      <div className="font-bold text-crm-g800">
                         {s.userName || s.userId}{' '}
                         {s.isCurrent && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-crm-brand-soft text-crm-brand-hover border border-crm-brand-line">
                             نشست فعلی
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono">
+                      <div className="text-[11px] text-crm-g500 font-mono">
                         IP: {s.ipAddress || '—'}
                       </div>
                     </div>
@@ -1103,7 +1103,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                         type="button"
                         disabled={busyId === s.id}
                         onClick={() => handleRevokeSession(s.id)}
-                        className="px-2.5 py-1 text-rose-700 bg-rose-50 border border-rose-200 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 text-crm-danger bg-crm-danger-soft border border-crm-danger-soft rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <LogOut className="w-3.5 h-3.5" />
                         لغو نشست
@@ -1115,27 +1115,27 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
             )}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-            <h2 className="text-sm font-bold text-slate-800">گزارش ممیزی امنیتی و دسترسی‌ها</h2>
-            <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-bold text-crm-g800">گزارش ممیزی امنیتی و دسترسی‌ها</h2>
+            <div className="max-h-96 overflow-y-auto divide-y divide-crm-g100">
               {auditLogs.length === 0 ? (
-                <div className="text-slate-400 py-6 text-center">رکوردی ثبت نشده است.</div>
+                <div className="text-crm-g400 py-6 text-center">رکوردی ثبت نشده است.</div>
               ) : (
                 auditLogs.slice(0, 40).map((log: any) => (
                   <div key={log.id} className="py-2 flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-semibold text-slate-800">
+                      <div className="font-semibold text-crm-g800">
                         {log.userName} — <span className="font-mono text-[11px]">{log.action}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-crm-g500">
                         {log.details || log.reason || log.module}
                       </div>
                     </div>
                     <span
                       className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
                         log.status === 'success'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-rose-50 text-rose-700'
+                          ? 'bg-crm-success-soft text-crm-success'
+                          : 'bg-crm-danger-soft text-crm-danger'
                       }`}
                     >
                       {log.status}
@@ -1150,9 +1150,9 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
 
       {/* Create Staff User Modal */}
       {showCreateUser && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-lg overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-lg overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ایجاد حساب کارمند جدید</span>
               <button type="button" onClick={() => setShowCreateUser(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1166,14 +1166,14 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   placeholder="نام و نام خانوادگی *"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
                 <input
                   type="text"
                   placeholder="سمت شغلی (مثلاً کارشناس فروش)"
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1184,7 +1184,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   placeholder="username *"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-left font-mono"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg text-left font-mono"
                 />
                 <input
                   type="email"
@@ -1192,7 +1192,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   placeholder="email@sanatpish.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-left font-mono"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg text-left font-mono"
                 />
               </div>
               <input
@@ -1203,7 +1203,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 placeholder="رمز عبور اولیه (حداقل ۸ کاراکتر) *"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg text-left"
               />
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1211,7 +1211,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={roleId}
                     onChange={(e) => setRoleId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     {roles.map((r: any) => (
                       <option key={r.id} value={r.id}>
@@ -1225,7 +1225,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={departmentId}
                     onChange={(e) => setDepartmentId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     {departments.map((d: any) => (
                       <option key={d.id} value={d.id}>
@@ -1241,7 +1241,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={dataScope}
                     onChange={(e) => setDataScope(e.target.value as any)}
-                    className="w-full px-2 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-2 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="own">فقط خود کاربر</option>
                     <option value="assigned">ارجاع‌شده</option>
@@ -1257,7 +1257,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     max={100}
                     value={maxDiscountPercent}
                     onChange={(e) => setMaxDiscountPercent(Number(e.target.value))}
-                    className="w-full px-2 py-2 border border-slate-300 rounded-lg tabular-nums"
+                    className="w-full px-2 py-2 border border-crm-g300 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
@@ -1267,7 +1267,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     min={0}
                     value={maxDealAmount}
                     onChange={(e) => setMaxDealAmount(Number(e.target.value))}
-                    className="w-full px-2 py-2 border border-slate-300 rounded-lg tabular-nums"
+                    className="w-full px-2 py-2 border border-crm-g300 rounded-lg tabular-nums"
                   />
                 </div>
               </div>
@@ -1275,13 +1275,13 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 <button
                   type="button"
                   onClick={() => setShowCreateUser(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ایجاد کارمند
                 </button>
@@ -1293,9 +1293,9 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
 
       {/* Edit Staff User Modal */}
       {editingUser && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-lg overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-lg overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ویرایش کارمند و دسترسی‌ها: {editingUser.fullName}</span>
               <button type="button" onClick={() => setEditingUser(null)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1310,7 +1310,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     required
                     value={editFullName}
                     onChange={(e) => setEditFullName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
@@ -1319,7 +1319,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     type="text"
                     value={editJobTitle}
                     onChange={(e) => setEditJobTitle(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                   />
                 </div>
               </div>
@@ -1329,7 +1329,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={editRoleId}
                     onChange={(e) => setEditRoleId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     {roles.map((r: any) => (
                       <option key={r.id} value={r.id}>
@@ -1343,7 +1343,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={editDepartmentId}
                     onChange={(e) => setEditDepartmentId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     {departments.map((d: any) => (
                       <option key={d.id} value={d.id}>
@@ -1359,7 +1359,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={editDataScope}
                     onChange={(e) => setEditDataScope(e.target.value as any)}
-                    className="w-full px-2 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-2 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="own">فقط خود کاربر</option>
                     <option value="assigned">ارجاع‌شده</option>
@@ -1375,7 +1375,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     max={100}
                     value={editMaxDiscountPercent}
                     onChange={(e) => setEditMaxDiscountPercent(Number(e.target.value))}
-                    className="w-full px-2 py-2 border border-slate-300 rounded-lg tabular-nums"
+                    className="w-full px-2 py-2 border border-crm-g300 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
@@ -1385,7 +1385,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     min={0}
                     value={editMaxDealAmount}
                     onChange={(e) => setEditMaxDealAmount(Number(e.target.value))}
-                    className="w-full px-2 py-2 border border-slate-300 rounded-lg tabular-nums"
+                    className="w-full px-2 py-2 border border-crm-g300 rounded-lg tabular-nums"
                   />
                 </div>
               </div>
@@ -1398,20 +1398,20 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   placeholder="رمز عبور جدید (حداقل ۸ کاراکتر)"
                   value={editNewPassword}
                   onChange={(e) => setEditNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg text-left"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ذخیره تغییرات
                 </button>
@@ -1423,9 +1423,9 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
 
       {/* Custom Role & Permission Matrix Modal */}
       {showRoleModal && (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center shrink-0">
+        <div className="fixed inset-0 bg-crm-g900/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center shrink-0">
               <span className="text-sm font-bold">
                 {editingRoleId ? `ویرایش نقش و ماتریس مجوزها: ${roleName}` : 'ساخت نقش سفارشی جدید با مجوزهای دلخواه'}
               </span>
@@ -1443,7 +1443,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     placeholder="مثلاً: سرپرست فروش شهرستان"
                     value={roleName}
                     onChange={(e) => setRoleName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
@@ -1455,7 +1455,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     placeholder="regional_sales_lead"
                     value={roleCode}
                     onChange={(e) => setRoleCode(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left font-mono disabled:bg-slate-100"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg text-left font-mono disabled:bg-crm-g100"
                   />
                 </div>
                 <div>
@@ -1463,7 +1463,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={roleDefaultScope}
                     onChange={(e) => setRoleDefaultScope(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="own">فقط رکوردهای خودش (own)</option>
                     <option value="assigned">ارجاع‌شده (assigned)</option>
@@ -1478,12 +1478,12 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     placeholder="توضیح کوتاه درباره اختیارات این نقش"
                     value={roleDescription}
                     onChange={(e) => setRoleDescription(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                   />
                 </div>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-1 md:grid-cols-5 gap-3 items-center">
+              <div className="bg-crm-g50 border border-crm-g200 rounded-lg p-3 grid grid-cols-1 md:grid-cols-5 gap-3 items-center">
                 <div>
                   <label className="block font-semibold mb-1">سقف تخفیف مجاز (%)</label>
                   <input
@@ -1492,7 +1492,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     max={100}
                     value={roleMaxDiscount}
                     onChange={(e) => setRoleMaxDiscount(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white tabular-nums"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-lg bg-white tabular-nums"
                   />
                 </div>
                 <div>
@@ -1502,43 +1502,43 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     min={0}
                     value={roleMaxDealAmount}
                     onChange={(e) => setRoleMaxDealAmount(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white tabular-nums"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-lg bg-white tabular-nums"
                   />
                 </div>
-                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer pt-4">
+                <label className="flex items-center gap-2 font-semibold text-crm-g700 cursor-pointer pt-4">
                   <input
                     type="checkbox"
                     checked={roleCanApprovePayment}
                     onChange={(e) => setRoleCanApprovePayment(e.target.checked)}
-                    className="rounded text-teal-600"
+                    className="rounded text-crm-brand-hover"
                   />
                   <span>مجوز تایید پرداخت مالی</span>
                 </label>
-                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer pt-4">
+                <label className="flex items-center gap-2 font-semibold text-crm-g700 cursor-pointer pt-4">
                   <input
                     type="checkbox"
                     checked={roleCanIssueFinalInvoice}
                     onChange={(e) => setRoleCanIssueFinalInvoice(e.target.checked)}
-                    className="rounded text-teal-600"
+                    className="rounded text-crm-brand-hover"
                   />
                   <span>مجوز صدور فاکتور نهایی</span>
                 </label>
-                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer pt-4">
+                <label className="flex items-center gap-2 font-semibold text-crm-g700 cursor-pointer pt-4">
                   <input
                     type="checkbox"
                     checked={roleCanOverrideCredit}
                     onChange={(e) => setRoleCanOverrideCredit(e.target.checked)}
-                    className="rounded text-teal-600"
+                    className="rounded text-crm-brand-hover"
                   />
                   <span>مجوز عبور از سقف اعتبار</span>
                 </label>
               </div>
 
-              <div className="border border-slate-200 rounded-xl overflow-x-auto">
+              <div className="border border-crm-g200 rounded-xl overflow-x-auto">
                 <table className="w-full text-right text-[11px]">
-                  <thead className="bg-slate-100 border-b border-slate-200 text-slate-700">
+                  <thead className="bg-crm-g100 border-b border-crm-g200 text-crm-g700">
                     <tr>
-                      <th className="py-2.5 px-3 sticky right-0 bg-slate-100 z-10 min-w-[170px]">
+                      <th className="py-2.5 px-3 sticky right-0 bg-crm-g100 z-10 min-w-[170px]">
                         ماژول / بخش CRM
                       </th>
                       <th className="py-2.5 px-2 text-center">همه</th>
@@ -1549,21 +1549,21 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-crm-g100">
                     {CRM_MODULES_LIST.map((mod) => {
                       const activeActs = rolePermissions[mod.key] || [];
                       const isAllChecked = activeActs.length === CRM_ACTIONS_LIST.length;
                       return (
-                        <tr key={mod.key} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-bold text-slate-800 sticky right-0 bg-white z-10 border-l border-slate-100">
+                        <tr key={mod.key} className="hover:bg-crm-g50">
+                          <td className="py-2 px-3 font-bold text-crm-g800 sticky right-0 bg-white z-10 border-l border-crm-g100">
                             {mod.label}
                           </td>
-                          <td className="py-2 px-2 text-center bg-slate-50/60">
+                          <td className="py-2 px-2 text-center bg-crm-g50/60">
                             <input
                               type="checkbox"
                               checked={isAllChecked}
                               onChange={() => toggleAllActionsForModule(mod.key)}
-                              className="cursor-pointer accent-[#009688]"
+                              className="cursor-pointer accent-[#E56B1E]"
                             />
                           </td>
                           {CRM_ACTIONS_LIST.map((act) => (
@@ -1572,7 +1572,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                                 type="checkbox"
                                 checked={activeActs.includes(act.key)}
                                 onChange={() => toggleRolePermission(mod.key, act.key)}
-                                className="cursor-pointer accent-[#009688]"
+                                className="cursor-pointer accent-[#E56B1E]"
                               />
                             </td>
                           ))}
@@ -1587,13 +1587,13 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 <button
                   type="button"
                   onClick={() => setShowRoleModal(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-4 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#009688] hover:bg-[#007f73] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ذخیره نقش و جدول دسترسی‌ها
                 </button>
@@ -1605,9 +1605,9 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
 
       {/* Create Daily Task Modal */}
       {showTaskModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-lg overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-lg overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">تعریف و ارجاع وظیفه روزانه به کارمند</span>
               <button type="button" onClick={() => setShowTaskModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1622,7 +1622,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   placeholder="مثلاً: تماس با ۱۵ نماینده استان خراسان و ارسال لیست قیمت جدید"
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div>
@@ -1632,7 +1632,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   placeholder="جزئیات کار، هدف روزانه یا نکاتی که کارشناس باید در گزارش ثبت کند..."
                   value={newTaskDesc}
                   onChange={(e) => setNewTaskDesc(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -1641,7 +1641,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={newTaskAssigneeId}
                     onChange={(e) => setNewTaskAssigneeId(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-2.5 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     {staffUsers.map((u) => (
                       <option key={u.id} value={u.id}>
@@ -1656,7 +1656,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                     type="text"
                     value={newTaskDueDate}
                     onChange={(e) => setNewTaskDueDate(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg tabular-nums"
+                    className="w-full px-2.5 py-2 border border-crm-g300 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
@@ -1664,7 +1664,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   <select
                     value={newTaskPriority}
                     onChange={(e) => setNewTaskPriority(e.target.value as any)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-2.5 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="low">پایین</option>
                     <option value="medium">متوسط</option>
@@ -1678,7 +1678,7 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 <select
                   value={newTaskEntityId}
                   onChange={(e) => setNewTaskEntityId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="">— بدون ارتباط با مشتری خاص —</option>
                   {contacts.map((c) => (
@@ -1692,13 +1692,13 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 <button
                   type="button"
                   onClick={() => setShowTaskModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت و ارسال به میز کار کارمند
                 </button>
@@ -1710,16 +1710,16 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
 
       {/* Task Completion Report Modal */}
       {reportingTask && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت گزارش انجام وظیفه روزانه</span>
               <button type="button" onClick={() => setReportingTask(null)} className="cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-4 space-y-3 text-xs">
-              <div className="font-bold text-slate-800">{reportingTask.title}</div>
+              <div className="font-bold text-crm-g800">{reportingTask.title}</div>
               <div>
                 <label className="block font-semibold mb-1">نتیجه و گزارش انجام کار:</label>
                 <textarea
@@ -1727,21 +1727,21 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                   placeholder="توضیح دهید چه اقدامی انجام شد و نتیجه چه بود..."
                   value={completionReportText}
                   onChange={(e) => setCompletionReportText(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReportingTask(null)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="button"
                   onClick={() => handleUpdateTaskStatus(reportingTask, 'completed', completionReportText)}
-                  className="px-4 py-2 bg-emerald-600 text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-crm-success text-white font-bold rounded-lg cursor-pointer"
                 >
                   تایید تکمیل و ارسال گزارش
                 </button>

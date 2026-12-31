@@ -30,15 +30,15 @@ export default function FilterDrawer({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/30 backdrop-blur-xs flex justify-end">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-crm-g900/30 backdrop-blur-xs flex justify-end">
       <div className="w-full max-w-sm bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-left duration-200 text-right">
         {/* Header */}
-        <div className="bg-[#1c2841] text-white p-4 flex items-center justify-between">
+        <div className="bg-[#2E2F33] text-white p-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Filter className="w-5 h-5 text-teal-400" />
+            <Filter className="w-5 h-5 text-crm-brand" />
             <h3 className="font-bold text-sm">فیلترهای کاریز معاملات</h3>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
+          <button onClick={onClose} className="text-crm-g400 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -46,28 +46,28 @@ export default function FilterDrawer({
         {/* Filter Controls */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
           {/* Warning Only Checkbox */}
-          <div className="bg-amber-50/70 border border-amber-200 p-3 rounded-md">
-            <label className="flex items-center gap-2 cursor-pointer font-bold text-amber-900">
+          <div className="bg-crm-warning-soft/70 border border-crm-warning-soft p-3 rounded-md">
+            <label className="flex items-center gap-2 cursor-pointer font-bold text-crm-warning">
               <input
                 type="checkbox"
                 checked={warningOnly}
                 onChange={(e) => onToggleWarningOnly(e.target.checked)}
-                className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4"
+                className="rounded text-crm-warning focus:ring-crm-warning w-4 h-4"
               />
               <span>فقط معاملات دارای هشدار (بدون فعالیت)</span>
             </label>
-            <p className="text-[11px] text-amber-700 mt-1 mr-6">
+            <p className="text-[11px] text-crm-warning mt-1 mr-6">
               معاملاتی که نیاز به پیگیری فوری دارند و فعالیتی برای آن‌ها ثبت نشده است.
             </p>
           </div>
 
           {/* Stage Filter */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1.5">مرحله کاریز</label>
+            <label className="block text-crm-g700 font-bold mb-1.5">مرحله کاریز</label>
             <select
               value={selectedStageFilter}
               onChange={(e) => onSelectStageFilter(e.target.value)}
-              className="w-full p-2 border border-slate-300 rounded focus:outline-none focus:border-teal-600 bg-white"
+              className="w-full p-2 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand-hover bg-white"
             >
               <option value="all">تمام مراحل کاریز</option>
               {stages.map((s) => (
@@ -80,7 +80,7 @@ export default function FilterDrawer({
 
           {/* Minimum Amount */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1.5">
+            <label className="block text-crm-g700 font-bold mb-1.5">
               حداقل ارزش معامله (ریال)
             </label>
             <input
@@ -88,14 +88,14 @@ export default function FilterDrawer({
               placeholder="0"
               value={minAmount}
               onChange={(e) => onMinAmountChange(e.target.value)}
-              className="w-full p-2 border border-slate-300 rounded focus:outline-none focus:border-teal-600"
+              className="w-full p-2 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand-hover"
             />
           </div>
 
           {/* Owner Filter */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1.5">مسئول معامله</label>
-            <select className="w-full p-2 border border-slate-300 rounded focus:outline-none focus:border-teal-600 bg-white">
+            <label className="block text-crm-g700 font-bold mb-1.5">مسئول معامله</label>
+            <select className="w-full p-2 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand-hover bg-white">
               <option value="all">همه کاربران تیم</option>
               <option value="me">فقط معاملات من</option>
             </select>
@@ -103,17 +103,17 @@ export default function FilterDrawer({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-200 flex items-center justify-between">
+        <div className="p-4 border-t border-crm-g200 flex items-center justify-between">
           <button
             onClick={onResetFilters}
-            className="flex items-center gap-1 text-slate-500 hover:text-slate-800 text-xs"
+            className="flex items-center gap-1 text-crm-g500 hover:text-crm-g800 text-xs"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>پاک کردن فیلترها</span>
           </button>
           <button
             onClick={onClose}
-            className="bg-[#00a86b] hover:bg-[#00925d] text-white px-5 py-2 rounded text-xs font-bold"
+            className="bg-[#2F7D57] hover:bg-[#00925d] text-white px-5 py-2 rounded text-xs font-bold"
           >
             اعمال فیلتر
           </button>

@@ -557,8 +557,9 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.equal(preserved.records.find(x=>x.resource==='quotations')?.items[0].stocks.length,2);
  const other=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'999',pageSize:20,offset:0}));
  assert.equal(other.records.length,0);
- // A successful empty source snapshot removes mirrored sales records and
- // their dependent lines, while revoking quotation delivery and keeping CRM contacts.
+ // A successful empty source snapshot soft-removes mirrored sales records (migration 0021):
+ // rows and lines are retained for audit, hidden from active reads, while quotation delivery
+ // is revoked and CRM contacts are kept.
  await transaction(client=>client.query(
   "UPDATE crm.sepidyar_v1_proforma_delivery SET status='sent' WHERE source_binding=$1 AND external_document_id=1101",
   [config.sourceBinding]));
@@ -582,11 +583,12 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.equal(archived.page.customerSourceStatus,'missing_in_source');
  assert.equal(archived.page.records.length,0);
  const deletedCounts=await transaction(async client=>({
-  documents:(await client.query('SELECT count(*)::int AS total FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding])).rows[0].total,
+  documents:(await client.query('SELECT count(*)::int AS total,count(*) FILTER (WHERE removed_from_source_at IS NOT NULL)::int AS removed FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding])).rows[0],
   items:(await client.query('SELECT count(*)::int AS total FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1',[config.sourceBinding])).rows[0].total,
   stocks:(await client.query('SELECT count(*)::int AS total FROM crm.sepidyar_v1_sales_document_item_stocks WHERE source_binding=$1',[config.sourceBinding])).rows[0].total
  }));
- assert.deepEqual(deletedCounts,{documents:0,items:0,stocks:0});
+ assert.deepEqual(deletedCounts.documents,{total:3,removed:3},'source-removed documents are soft-removed, not physically deleted');
+ assert.ok(deletedCounts.items>0 && deletedCounts.stocks>0,'lines of soft-removed documents are retained for audit');
  assert.equal(archived.contacts,1);
  assert.equal(archived.queue.status,'closed_in_sepidar');
  assert.equal(archived.queue.source_fingerprint,'missing_from_source');
@@ -594,8 +596,10 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.ok(restored.resources.every(x=>x.state==='ok'));
  const restoredState=await transaction(async client=>({
   page:await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0}),
-  queue:(await client.query("SELECT status FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=1101",[config.sourceBinding])).rows[0]
+  queue:(await client.query("SELECT status FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=1101",[config.sourceBinding])).rows[0],
+  removed:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND removed_from_source_at IS NOT NULL',[config.sourceBinding])).rows[0].n
  }));
+ assert.equal(restoredState.removed,0,'documents that reappear in a complete snapshot are restored');
  assert.equal(restoredState.page.customerSourceStatus,'active');
  assert.equal(restoredState.page.total,3);
  assert.ok(restoredState.page.records.every(x=>x.source_missing===false));

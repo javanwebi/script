@@ -156,24 +156,24 @@ export default function CustomerPanelPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-crm-g900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
       dir="rtl"
     >
-      <div className="bg-white w-full max-w-6xl max-h-[92vh] rounded-lg border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+      <div className="bg-white w-full max-w-6xl max-h-[92vh] rounded-lg border border-crm-g200 shadow-2xl flex flex-col overflow-hidden">
         {/* Top Simulated Website Panel Header */}
-        <div className="px-5 py-3.5 bg-[#1c2841] text-white flex items-center justify-between gap-4 shrink-0">
+        <div className="px-5 py-3.5 bg-[#2E2F33] text-white flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <Globe className="w-5 h-5 text-teal-400 shrink-0" />
+            <Globe className="w-5 h-5 text-crm-brand shrink-0" />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-bold truncate">
                   شبیه‌ساز داخلی قرارداد پنل مشتری (sanatpish.com Contract Preview)
                 </h2>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-700 text-teal-200 shrink-0">
+                <span className="text-[10px] px-2 py-0.5 rounded bg-crm-g700 text-crm-brand-line shrink-0">
                   تست داخلی CRM
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300 truncate">
+              <p className="text-[11px] text-crm-g300 truncate">
                 خریدار: {proforma.buyer.companyName || proforma.buyer.name} · پیش‌فاکتور شماره{' '}
                 {toPersianDigits(proforma.proformaSerial)} · نسخه پیش‌فاکتور بدون مهر
               </p>
@@ -181,14 +181,14 @@ export default function CustomerPanelPreviewModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 p-1 bg-slate-800 rounded-md">
+            <div className="flex items-center gap-1 p-1 bg-crm-g800 rounded-md">
               <button
                 type="button"
                 onClick={() => setActiveView('document')}
                 className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap cursor-pointer transition-colors ${
                   activeView === 'document'
-                    ? 'bg-teal-600 text-white'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-crm-brand-hover text-white'
+                    : 'text-crm-g300 hover:text-white'
                 }`}
               >
                 {isFinalIssued ? 'فاکتور نهایی' : 'پیش‌فاکتور و دانلود'}
@@ -198,8 +198,8 @@ export default function CustomerPanelPreviewModal({
                 onClick={() => setActiveView('cart')}
                 className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
                   activeView === 'cart'
-                    ? 'bg-teal-600 text-white'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-crm-brand-hover text-white'
+                    : 'text-crm-g300 hover:text-white'
                 }`}
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
@@ -210,7 +210,7 @@ export default function CustomerPanelPreviewModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-700 cursor-pointer"
+              className="p-1.5 rounded-md text-crm-g300 hover:text-white hover:bg-crm-g700 cursor-pointer"
               aria-label="بستن پیش‌نمایش"
             >
               <X className="w-5 h-5" />
@@ -220,28 +220,28 @@ export default function CustomerPanelPreviewModal({
 
         {/* Error Banner */}
         {errorMsg && (
-          <div className="mx-5 mt-3 px-4 py-2.5 bg-red-50 border border-red-200 text-red-700 rounded-md text-xs flex items-center gap-2">
+          <div className="mx-5 mt-3 px-4 py-2.5 bg-crm-danger-soft border border-crm-danger-soft text-crm-danger rounded-md text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 bg-[#f4f6f9]">
+        <div className="flex-1 overflow-y-auto p-5 bg-[#F6F6F7]">
           {activeView === 'document' ? (
             <div className="space-y-4">
               {/* Customer Action Bar */}
-              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5">
-                    <div className="text-xs font-bold text-slate-900">
+                    <div className="text-xs font-bold text-crm-g900">
                       {isFinalIssued
                         ? `فاکتور فروش نهایی شماره ${toPersianDigits(proforma.finalInvoiceSerial || proforma.proformaSerial)}`
                         : `پیش‌فاکتور شماره ${toPersianDigits(proforma.proformaSerial)} — آماده مشاهده، دانلود و تصمیم مشتری`}
                     </div>
-                    <div className="text-[11px] text-slate-600 tabular-nums">
+                    <div className="text-[11px] text-crm-g600 tabular-nums">
                       مبلغ قابل پرداخت:{' '}
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-crm-g900">
                         {formatPersianNumber(proforma.payableAmount)}{' '}
                         {proforma.currency === 'TOMAN' ? 'تومان' : 'ریال'}
                       </span>{' '}
@@ -258,7 +258,7 @@ export default function CustomerPanelPreviewModal({
                     <button
                       type="button"
                       onClick={handlePrint}
-                      className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-3.5 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Printer className="w-4 h-4" />
                       {isFinalIssued ? 'دانلود / چاپ فاکتور نهایی' : 'دانلود PDF پیش‌فاکتور (بدون مهر)'}
@@ -270,7 +270,7 @@ export default function CustomerPanelPreviewModal({
                           type="button"
                           disabled={isSubmitting}
                           onClick={() => setShowRevisionInput((v) => !v)}
-                          className="px-3 py-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded-md hover:bg-amber-100 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-2 text-xs font-semibold text-crm-warning bg-crm-warning-soft border border-crm-warning rounded-md hover:bg-crm-warning-soft disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           درخواست اصلاح
@@ -280,7 +280,7 @@ export default function CustomerPanelPreviewModal({
                           type="button"
                           disabled={isSubmitting}
                           onClick={() => handleCustomerDecision('reject')}
-                          className="px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-md hover:bg-rose-100 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-2 text-xs font-semibold text-crm-danger bg-crm-danger-soft border border-crm-danger-soft rounded-md hover:bg-crm-danger-soft disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           رد
@@ -290,7 +290,7 @@ export default function CustomerPanelPreviewModal({
                           type="button"
                           disabled={isSubmitting}
                           onClick={handleApproveProforma}
-                          className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           {isSubmitting ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -306,7 +306,7 @@ export default function CustomerPanelPreviewModal({
                       <button
                         type="button"
                         onClick={() => setActiveView('cart')}
-                        className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <ShoppingCart className="w-4 h-4" />
                         ادامه و پرداخت در سبد خرید
@@ -316,19 +316,19 @@ export default function CustomerPanelPreviewModal({
                 </div>
 
                 {showRevisionInput && !isAlreadyPaidOrFinal && (
-                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                  <div className="pt-3 border-t border-crm-g100 flex flex-wrap items-center gap-2">
                     <input
                       type="text"
                       value={decisionNote}
                       onChange={(e) => setDecisionNote(e.target.value)}
                       placeholder="توضیحات درخواست اصلاح مشتری (مثلاً: تغییر تعداد یا درخواست تخفیف ردیف دوم)..."
-                      className="flex-1 min-w-[240px] px-3 py-1.5 text-xs border border-amber-300 rounded-md focus:outline-none focus:border-amber-500"
+                      className="flex-1 min-w-[240px] px-3 py-1.5 text-xs border border-crm-warning rounded-md focus:outline-none focus:border-crm-warning"
                     />
                     <button
                       type="button"
                       disabled={isSubmitting}
                       onClick={() => handleCustomerDecision('revise')}
-                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-md cursor-pointer disabled:opacity-50"
+                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-crm-warning hover:bg-crm-warning rounded-md cursor-pointer disabled:opacity-50"
                     >
                       ثبت درخواست اصلاح در CRM
                     </button>
@@ -349,12 +349,12 @@ export default function CustomerPanelPreviewModal({
             /* Tab 2: Simulated Website Cart & Payment Method Gate */
             <div className="max-w-4xl mx-auto space-y-4">
               {proforma.status !== 'customer_approved' && !isAlreadyPaidOrFinal ? (
-                <div className="bg-white border border-slate-200 rounded-lg p-8 text-center space-y-3">
-                  <ShoppingCart className="w-10 h-10 text-slate-300 mx-auto" />
-                  <h3 className="text-sm font-bold text-slate-800">
+                <div className="bg-white border border-crm-g200 rounded-lg p-8 text-center space-y-3">
+                  <ShoppingCart className="w-10 h-10 text-crm-g300 mx-auto" />
+                  <h3 className="text-sm font-bold text-crm-g800">
                     سبد خرید هنوز از این پیش‌فاکتور پر نشده است
                   </h3>
-                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  <p className="text-xs text-crm-g500 max-w-md mx-auto">
                     مشتری ابتدا باید قیمت‌ها و پیش‌فاکتور بدون مهر را مشاهده و تایید کند تا اقلام با
                     قیمت مصوب و قفل‌شده وارد سبد خرید پنل سایت شوند.
                   </p>
@@ -362,7 +362,7 @@ export default function CustomerPanelPreviewModal({
                     type="button"
                     disabled={isSubmitting}
                     onClick={handleApproveProforma}
-                    className="px-5 py-2.5 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 cursor-pointer inline-flex items-center gap-1.5"
+                    className="px-5 py-2.5 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover cursor-pointer inline-flex items-center gap-1.5"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     تایید پیش‌فاکتور و افزودن به سبد خرید
@@ -371,33 +371,33 @@ export default function CustomerPanelPreviewModal({
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                   {/* Cart Items */}
-                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
-                    <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                      <div className="font-bold text-xs text-slate-900">
+                  <div className="lg:col-span-7 bg-white border border-crm-g200 rounded-lg overflow-hidden">
+                    <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between">
+                      <div className="font-bold text-xs text-crm-g900">
                         اقلام سبد خرید (مبتنی بر پیش‌فاکتور #{toPersianDigits(proforma.proformaSerial)})
                       </div>
-                      <span className="text-[11px] text-teal-700 font-medium">
+                      <span className="text-[11px] text-crm-brand-hover font-medium">
                         قیمت مصوب و قفل‌شده
                       </span>
                     </div>
 
-                    <div className="divide-y divide-slate-100">
+                    <div className="divide-y divide-crm-g100">
                       {proforma.items.map((item) => (
                         <div
                           key={item.id}
                           className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 truncate">{item.title}</div>
-                            <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                            <div className="font-semibold text-crm-g900 truncate">{item.title}</div>
+                            <div className="text-[11px] text-crm-g500 tabular-nums mt-0.5">
                               کد کالا: {toPersianDigits(item.accountingCode || item.sku || '—')} ·{' '}
                               {formatPersianNumber(item.quantity)} {item.unit} ×{' '}
                               {formatPersianNumber(item.unitPrice)}
                             </div>
                           </div>
-                          <div className="font-bold text-slate-900 tabular-nums shrink-0">
+                          <div className="font-bold text-crm-g900 tabular-nums shrink-0">
                             {formatPersianNumber(item.totalPrice)}{' '}
-                            <span className="text-[10px] font-normal text-slate-500">
+                            <span className="text-[10px] font-normal text-crm-g500">
                               {proforma.currency === 'TOMAN' ? 'تومان' : 'ریال'}
                             </span>
                           </div>
@@ -405,30 +405,30 @@ export default function CustomerPanelPreviewModal({
                       ))}
                     </div>
 
-                    <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 space-y-1.5 text-xs tabular-nums">
-                      <div className="flex justify-between text-slate-600">
+                    <div className="px-4 py-3 bg-crm-g50 border-t border-crm-g200 space-y-1.5 text-xs tabular-nums">
+                      <div className="flex justify-between text-crm-g600">
                         <span>جمع اقلام</span>
                         <span>{formatPersianNumber(proforma.subtotal)}</span>
                       </div>
                       {proforma.additions > 0 && (
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-crm-g600">
                           <span>اضافات</span>
                           <span>{formatPersianNumber(proforma.additions)}</span>
                         </div>
                       )}
                       {proforma.discount > 0 && (
-                        <div className="flex justify-between text-emerald-700">
+                        <div className="flex justify-between text-crm-success">
                           <span>تخفیف</span>
                           <span>-{formatPersianNumber(proforma.discount)}</span>
                         </div>
                       )}
-                      <div className="flex justify-between text-slate-600">
+                      <div className="flex justify-between text-crm-g600">
                         <span>
                           مالیات و عوارض ({toPersianDigits(proforma.taxEnabled ? proforma.taxPercent : 0)}٪)
                         </span>
                         <span>{formatPersianNumber(proforma.taxAmount)}</span>
                       </div>
-                      <div className="flex justify-between font-extrabold text-slate-950 pt-2 border-t border-slate-200 text-sm">
+                      <div className="flex justify-between font-extrabold text-crm-g950 pt-2 border-t border-crm-g200 text-sm">
                         <span>مبلغ نهایی قابل پرداخت</span>
                         <span>
                           {formatPersianNumber(proforma.payableAmount)}{' '}
@@ -439,20 +439,20 @@ export default function CustomerPanelPreviewModal({
                   </div>
 
                   {/* Payment Method Selection strictly from CRM profile */}
-                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+                  <div className="lg:col-span-5 bg-white border border-crm-g200 rounded-lg p-4 space-y-4">
                     <div>
-                      <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-teal-600" />
+                      <h3 className="text-xs font-bold text-crm-g900 flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 text-crm-brand-hover" />
                         روش‌های پرداخت مجاز این مشتری (از CRM)
                       </h3>
-                      <p className="text-[11px] text-slate-500 mt-1">
+                      <p className="text-[11px] text-crm-g500 mt-1">
                         فقط روش‌هایی که در پروفایل CRM برای این مشتری فعال کرده‌اید در سبد خرید سایت
                         قابل انتخاب هستند.
                       </p>
                     </div>
 
                     {!allowedMethods.length && (
-                      <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+                      <p className="rounded-md border border-crm-warning-soft bg-crm-warning-soft px-3 py-2 text-[11px] font-medium text-crm-warning">
                         روش پرداخت مجاز برای این مشتری ثبت نشده است؛ امکان ثبت پرداخت از این پیش‌نمایش وجود ندارد.
                       </p>
                     )}
@@ -470,34 +470,34 @@ export default function CustomerPanelPreviewModal({
                             onClick={() => setSelectedMethod(method)}
                             className={`w-full text-right p-3 rounded-md border transition-colors flex items-start gap-2.5 ${
                               !isAllowed
-                                ? 'bg-slate-50 border-slate-200 opacity-50 cursor-not-allowed'
+                                ? 'bg-crm-g50 border-crm-g200 opacity-50 cursor-not-allowed'
                                 : isSelected
-                                  ? 'bg-teal-50/70 border-teal-600 cursor-pointer'
-                                  : 'bg-white border-slate-200 hover:border-slate-300 cursor-pointer'
+                                  ? 'bg-crm-brand-soft/70 border-crm-brand-hover cursor-pointer'
+                                  : 'bg-white border-crm-g200 hover:border-crm-g300 cursor-pointer'
                             }`}
                           >
                             <Icon
                               className={`w-4 h-4 mt-0.5 shrink-0 ${
-                                isSelected && isAllowed ? 'text-teal-700' : 'text-slate-400'
+                                isSelected && isAllowed ? 'text-crm-brand-hover' : 'text-crm-g400'
                               }`}
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-slate-900">{meta.label}</span>
-                                <span className="text-[10px] text-slate-500">
+                                <span className="text-xs font-bold text-crm-g900">{meta.label}</span>
+                                <span className="text-[10px] text-crm-g500">
                                   {isAllowed ? 'مجاز' : 'غیرفعال در CRM'}
                                 </span>
                               </div>
-                              <div className="text-[11px] text-slate-500 mt-0.5">{meta.desc}</div>
+                              <div className="text-[11px] text-crm-g500 mt-0.5">{meta.desc}</div>
 
                               {isAllowed && method === 'credit' && contact?.paymentProfile && (
-                                <div className="text-[10.5px] text-teal-800 mt-1 tabular-nums">
+                                <div className="text-[10.5px] text-crm-brand-hover mt-1 tabular-nums">
                                   مانده اعتبار: {formatPersianNumber(remainingCredit)} · سررسید:{' '}
                                   {toPersianDigits(contact.paymentProfile.creditTermDays || 0)} روز
                                 </div>
                               )}
                               {isAllowed && method === 'check' && contact?.paymentProfile && (
-                                <div className="text-[10.5px] text-amber-800 mt-1 tabular-nums">
+                                <div className="text-[10.5px] text-crm-warning mt-1 tabular-nums">
                                   سقف چک: {formatPersianNumber(contact.paymentProfile.checkLimit || 0)} ·
                                   حداکثر {toPersianDigits(contact.paymentProfile.checkMaxDays || 0)} روز
                                 </div>
@@ -509,9 +509,9 @@ export default function CustomerPanelPreviewModal({
                     </div>
 
                     {!isAlreadyPaidOrFinal ? (
-                      <div className="space-y-3 pt-2 border-t border-slate-100">
+                      <div className="space-y-3 pt-2 border-t border-crm-g100">
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                          <label className="block text-[11px] font-medium text-crm-g700 mb-1">
                             کد پیگیری بانکی / شناسه صیادی چک (اختیاری)
                           </label>
                           <input
@@ -519,7 +519,7 @@ export default function CustomerPanelPreviewModal({
                             value={paymentRef}
                             onChange={(e) => setPaymentRef(e.target.value)}
                             placeholder="مثلاً: SHP-948271 یا شناسه چک صیادی"
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                            className="w-full px-3 py-2 text-xs border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover"
                           />
                         </div>
 
@@ -527,7 +527,7 @@ export default function CustomerPanelPreviewModal({
                           type="button"
                           disabled={isSubmitting || !selectedMethod}
                           onClick={handleCompletePayment}
-                          className="w-full py-2.5 px-4 text-xs font-bold text-white bg-teal-600 rounded-md hover:bg-teal-700 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                          className="w-full py-2.5 px-4 text-xs font-bold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
                         >
                           {isSubmitting ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -538,7 +538,7 @@ export default function CustomerPanelPreviewModal({
                         </button>
                       </div>
                     ) : (
-                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-md text-xs text-emerald-800">
+                      <div className="p-3 bg-crm-success-soft border border-crm-success-soft rounded-md text-xs text-crm-success">
                         پرداخت این سفارش ثبت شده است (کد پیگیری:{' '}
                         <span className="font-bold">{proforma.paymentReference || '—'}</span>).
                       </div>

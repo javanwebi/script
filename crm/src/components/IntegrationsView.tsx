@@ -434,23 +434,23 @@ export async function submitWebsiteOrderToCrm(payload: {
 }`;
 
   return (
-    <div className="flex-1 bg-[#f4f6f9] p-5 text-right overflow-y-auto" dir="rtl">
+    <div className="flex-1 bg-[#F6F6F7] p-5 text-right overflow-y-auto" dir="rtl">
       <div className="max-w-[1400px] mx-auto space-y-5">
         {/* Top Header + Tabs */}
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200">
+        <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
+          <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-crm-g200">
             <div>
-              <h1 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <ArrowLeftRight className="w-5 h-5 text-[#009688]" />
+              <h1 className="text-base font-bold text-crm-g900 flex items-center gap-2">
+                <ArrowLeftRight className="w-5 h-5 text-[#E56B1E]" />
                 <span>مرکز اتصالات API: نرم‌افزار حسابداری، سایت sanatpish.com و دیتابیس Supabase</span>
               </h1>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-crm-g500 mt-1">
                 پیکربندی دقیق ورودی‌ها و خروجی‌های CRM به صورت مستقل با REST API و وب‌هوک‌های امضاشده
               </p>
             </div>
           </div>
 
-          <div className="px-4 bg-slate-50 flex items-center gap-1 overflow-x-auto">
+          <div className="px-4 bg-crm-g50 flex items-center gap-1 overflow-x-auto">
             {[
               { id: 'accounting', label: '۱. اتصال API حسابداری (ورودی / خروجی)', icon: ArrowLeftRight },
               { id: 'website', label: '۲. اتصال سایت React (sanatpish.com) و تست زنده API', icon: Globe },
@@ -465,8 +465,8 @@ export async function submitWebsiteOrderToCrm(payload: {
                   onClick={() => setActiveTab(t.id as any)}
                   className={`px-4 py-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                     isActive
-                      ? 'border-[#009688] text-[#009688] bg-white'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                      ? 'border-[#E56B1E] text-[#E56B1E] bg-white'
+                      : 'border-transparent text-crm-g600 hover:text-crm-g900'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -482,27 +482,27 @@ export async function submitWebsiteOrderToCrm(payload: {
           <div className="space-y-5 text-xs">
             {/* Sepidar is a read-only source. Website integration is a separate connection. */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
-                <div className="font-bold text-slate-900 flex items-center gap-2">
-                  <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
+              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-2.5">
+                <div className="font-bold text-crm-g900 flex items-center gap-2">
+                  <ArrowDownLeft className="w-4 h-4 text-crm-success" />
                   <span>دریافت از سپیدار (فقط GET)</span>
                 </div>
-                <ul className="space-y-1.5 text-slate-600 leading-relaxed list-disc list-inside">
+                <ul className="space-y-1.5 text-crm-g600 leading-relaxed list-disc list-inside">
                   <li>مشتریان و کدهای تفصیلی، کالاها و واحدها</li>
                   <li>لیست قیمت، انواع فروش، انبارها و موجودی</li>
                   <li>پیش‌فاکتورها و فاکتورهای رسمی برای تطبیق با پرونده CRM</li>
                   <li>مانده و اطلاعاتی که مسیر رسمی نسخه ۱۰۱ واقعاً برمی‌گرداند</li>
                 </ul>
-                <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs leading-6 text-emerald-900">
+                <p className="rounded-md border border-crm-success-soft bg-crm-success-soft p-3 text-xs leading-6 text-crm-success">
                   CRM فقط اطلاعات را از سپیدار می‌خواند. هیچ مشتری، سفارش، پیش‌فاکتور یا فاکتوری به سپیدار ارسال نمی‌شود و هیچ POST به سرویس سپیدار نداریم.
                 </p>
               </div>
-              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
-                <div className="font-bold text-slate-900 flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-blue-600" />
+              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-2.5">
+                <div className="font-bold text-crm-g900 flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-crm-info" />
                   <span>اتصال مستقل سایت صنعت پیش</span>
                 </div>
-                <ul className="space-y-1.5 text-slate-600 leading-relaxed list-disc list-inside">
+                <ul className="space-y-1.5 text-crm-g600 leading-relaxed list-disc list-inside">
                   <li>درخواست‌های مشتری مستقیماً از PostgreSQL مشترک خوانده می‌شوند؛ وابسته به روشن بودن سپیدار نیستند.</li>
                   <li>CRM شناسه اصلی درخواست و اقلام را حفظ می‌کند و از ثبت تکراری جلوگیری می‌کند.</li>
                   <li>پاسخ قیمت و تغییرات وضعیت از مسیر API خصوصی سایت به همان درخواست برمی‌گردد.</li>
@@ -536,13 +536,13 @@ export async function submitWebsiteOrderToCrm(payload: {
             )}
 
             {/* Universal Accounting API Config Form */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+            <div className="bg-white border border-crm-g200 rounded-lg p-5 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-crm-g200 pb-3.5">
                 <div>
-                  <h2 className="font-bold text-sm text-slate-900">
+                  <h2 className="font-bold text-sm text-crm-g900">
                     پیکربندی API نرم‌افزار حسابداری شما
                   </h2>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-[11px] text-crm-g500 mt-0.5">
                     آدرس API، کلید دسترسی و نام فیلدهای خروجی نرم‌افزار حسابداری (سپیدار، هلو، حسابفا، محک یا سرویس اختصاصی) را وارد کنید.
                   </p>
                 </div>
@@ -551,7 +551,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isSavingAcc}
                     onClick={handleSaveAccounting}
-                    className="px-4 py-2 bg-[#1c2841] hover:bg-slate-800 text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 bg-[#2E2F33] hover:bg-crm-g800 text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     {isSavingAcc && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>ذخیره تنظیمات API</span>
@@ -560,12 +560,12 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isTestingAcc}
                     onClick={handleTestAccounting}
-                    className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     {isTestingAcc ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#009688]" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#E56B1E]" />
                     )}
                     <span>تست اتصال واقعی</span>
                   </button>
@@ -574,17 +574,17 @@ export async function submitWebsiteOrderToCrm(payload: {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">نام سیستم حسابداری</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">نام سیستم حسابداری</label>
                   <input
                     type="text"
                     value={providerName}
                     onChange={(e) => setProviderName(e.target.value)}
                     placeholder="مثال: سپیدار / هلو / حسابفا"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-crm-g700 mb-1">
                     آدرس پایه API حسابداری (Base URL)
                   </label>
                   <input
@@ -592,17 +592,17 @@ export async function submitWebsiteOrderToCrm(payload: {
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
                     placeholder="https://accounting.yourdomain.com"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">روش احراز هویت (Auth)</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">روش احراز هویت (Auth)</label>
                   <select
                     value={authType}
                     onChange={(e) => setAuthType(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md bg-white"
                   >
                     <option value="bearer">Authorization: Bearer Token</option>
                     <option value="api_key_header">هدر اختصاصی (API Key Header)</option>
@@ -612,7 +612,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-crm-g700 mb-1">
                     {authType === 'basic' ? 'نام کاربری Basic' : 'نام هدر / پارامتر'}
                   </label>
                   <input
@@ -623,16 +623,16 @@ export async function submitWebsiteOrderToCrm(payload: {
                         ? setBasicUsername(e.target.value)
                         : setAuthHeaderName(e.target.value)
                     }
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-crm-g700 mb-1">
                     کلید API / توکن حسابداری{' '}
                     {accountingConfig.hasApiKeyOrToken && (
-                      <span className="text-emerald-700 font-normal">
+                      <span className="text-crm-success font-normal">
                         (ذخیره‌شده: {accountingConfig.apiKeyOrTokenMasked})
                       </span>
                     )}
@@ -642,62 +642,62 @@ export async function submitWebsiteOrderToCrm(payload: {
                     value={apiKeyInput}
                     onChange={(e) => setApiKeyInput(e.target.value)}
                     placeholder="برای ثبت یا تغییر، کلید جدید را وارد کنید"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
               </div>
 
               {/* Endpoint Paths */}
-              <div className="pt-3 border-t border-slate-100 space-y-3">
-                <div className="font-bold text-slate-800">{isSepidar ? 'منابع خواندنی سپیدار (فقط GET)' : 'مسیرهای Endpoint ورودی و خروجی در حسابداری:'}</div>
-                {isSepidar && <p className="rounded-md border border-teal-200 bg-teal-50 p-3 text-xs leading-6 text-teal-900">حالت فقط‌خواندنی سپیدار فعال است. هیچ مشتری، سفارش یا پیش‌فاکتوری به سپیدار ارسال نمی‌شود؛ شبیه‌سازی و webhook ورودی نیز برای این اتصال غیرفعال هستند.</p>}
+              <div className="pt-3 border-t border-crm-g100 space-y-3">
+                <div className="font-bold text-crm-g800">{isSepidar ? 'منابع خواندنی سپیدار (فقط GET)' : 'مسیرهای Endpoint ورودی و خروجی در حسابداری:'}</div>
+                {isSepidar && <p className="rounded-md border border-crm-brand-line bg-crm-brand-soft p-3 text-xs leading-6 text-crm-brand-hover">حالت فقط‌خواندنی سپیدار فعال است. هیچ مشتری، سفارش یا پیش‌فاکتوری به سپیدار ارسال نمی‌شود؛ شبیه‌سازی و webhook ورودی نیز برای این اتصال غیرفعال هستند.</p>}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
+                    <label className="block text-[11px] text-crm-g600 mb-1">
                       ورودی: دریافت لیست قیمت‌ها (GET)
                     </label>
                     <input
                       type="text"
                       value={pullPricesPath}
                       onChange={(e) => setPullPricesPath(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                      className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                       dir="ltr"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
+                    <label className="block text-[11px] text-crm-g600 mb-1">
                       ورودی: مانده حساب مشتری (GET)
                     </label>
                     <input
                       type="text"
                       value={pullCustomerBalancePath}
                       onChange={(e) => setPullCustomerBalancePath(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                      className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                       dir="ltr"
                     />
                   </div>
                   {!isSepidar && <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
+                    <label className="block text-[11px] text-crm-g600 mb-1">
                       خروجی: ارسال مشتری جدید (POST)
                     </label>
                     <input
                       type="text"
                       value={pushCustomerPath}
                       onChange={(e) => setPushCustomerPath(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                      className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                       dir="ltr"
                     />
                   </div>}
                   {!isSepidar && <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
+                    <label className="block text-[11px] text-crm-g600 mb-1">
                       خروجی: ارسال پیش‌فاکتور (POST)
                     </label>
                     <input
                       type="text"
                       value={pushInvoicePath}
                       onChange={(e) => setPushInvoicePath(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left"
+                      className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left"
                       dir="ltr"
                     />
                   </div>}
@@ -705,8 +705,8 @@ export async function submitWebsiteOrderToCrm(payload: {
               </div>
 
               {/* Field Mapping */}
-              <div className="pt-3 border-t border-slate-100 space-y-3">
-                <div className="font-bold text-slate-800">
+              <div className="pt-3 border-t border-crm-g100 space-y-3">
+                <div className="font-bold text-crm-g800">
                   نگاشت نام فیلدهای JSON خروجی حسابداری به CRM:
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -723,14 +723,14 @@ export async function submitWebsiteOrderToCrm(payload: {
                     { key: 'unitField', label: 'واحد کالا' },
                   ].map((f) => (
                     <div key={f.key}>
-                      <label className="block text-[11px] text-slate-600 mb-1">{f.label}</label>
+                      <label className="block text-[11px] text-crm-g600 mb-1">{f.label}</label>
                       <input
                         type="text"
                         value={(fieldMapping as any)[f.key] || ''}
                         onChange={(e) =>
                           setFieldMapping((prev) => ({ ...prev, [f.key]: e.target.value }))
                         }
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-left text-[11px]"
+                        className="w-full px-2.5 py-1.5 border border-crm-g300 rounded font-mono text-left text-[11px]"
                         dir="ltr"
                       />
                     </div>
@@ -739,25 +739,25 @@ export async function submitWebsiteOrderToCrm(payload: {
               </div>
 
               {/* Sync Controls & Incoming Webhook Info */}
-              <div className="pt-4 border-t border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="pt-4 border-t border-crm-g200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={autoSyncEnabled}
                       onChange={(e) => setAutoSyncEnabled(e.target.checked)}
-                      className="accent-[#009688] w-4 h-4"
+                      className="accent-[#E56B1E] w-4 h-4"
                     />
-                    <span className="font-semibold text-slate-800">همگام‌سازی خودکار قیمت‌ها هر</span>
+                    <span className="font-semibold text-crm-g800">همگام‌سازی خودکار قیمت‌ها هر</span>
                   </label>
                   <input
                     type="number"
                     min="5"
                     value={syncIntervalMinutes}
                     onChange={(e) => setSyncIntervalMinutes(Number(e.target.value) || 30)}
-                    className="w-16 px-2 py-1 border border-slate-300 rounded font-mono text-center"
+                    className="w-16 px-2 py-1 border border-crm-g300 rounded font-mono text-center"
                   />
-                  <span className="text-slate-600">دقیقه</span>
+                  <span className="text-crm-g600">دقیقه</span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -765,7 +765,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isSyncingAcc}
                     onClick={() => handleSyncPrices(undefined)}
-                    className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingAcc ? 'animate-spin' : ''}`} />
                     <span>دریافت زنده لیست قیمت از حسابداری</span>
@@ -774,7 +774,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isSyncingAcc}
                     onClick={() => handleSyncPrices(5)}
-                    className="px-3.5 py-2 bg-white border border-[#009688] text-[#009688] hover:bg-teal-50 rounded-md font-semibold cursor-pointer"
+                    className="px-3.5 py-2 bg-white border border-[#E56B1E] text-[#E56B1E] hover:bg-crm-brand-soft rounded-md font-semibold cursor-pointer"
                   >
                     تست شبیه‌سازی تغییر قیمت حسابداری (+۵٪)
                   </button>}
@@ -782,15 +782,15 @@ export async function submitWebsiteOrderToCrm(payload: {
               </div>
 
               {/* Inbound Webhook Endpoint for Instant Push from Accounting */}
-              <div hidden={isSepidar} className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div hidden={isSepidar} className="p-3.5 bg-crm-g50 border border-crm-g200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1 min-w-0">
-                  <div className="font-bold text-slate-800">
+                  <div className="font-bold text-crm-g800">
                     آدرس وب‌هوک ورودی آنی از حسابداری به CRM (برای آپدیت لحظه‌ای قیمت):
                   </div>
-                  <div className="font-mono text-[11px] text-slate-700 break-all" dir="ltr">
+                  <div className="font-mono text-[11px] text-crm-g700 break-all" dir="ltr">
                     POST {originUrl}/api/integrations/accounting/webhook/price-update
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono" dir="ltr">
+                  <div className="text-[11px] text-crm-g500 font-mono" dir="ltr">
                     Header: x-accounting-secret: {accountingConfig.incomingWebhookSecret}
                   </div>
                 </div>
@@ -802,7 +802,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                       'آدرس وب‌هوک ورودی حسابداری'
                     )
                   }
-                  className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 rounded font-medium flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 bg-white border border-crm-g300 hover:bg-crm-g100 rounded font-medium flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>کپی آدرس</span>
@@ -813,21 +813,21 @@ export async function submitWebsiteOrderToCrm(payload: {
             {/* Outbound Push Deals + Logs Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Outbound Deals to Accounting */}
-              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
+              <div className="lg:col-span-5 bg-white border border-crm-g200 rounded-lg overflow-hidden">
+                <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g800">
                   خروجی پیش‌فاکتور معاملات به حسابداری
                 </div>
-                <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                <div className="divide-y divide-crm-g100 max-h-80 overflow-y-auto">
                   {deals.map((d) => (
                     <div key={d.id} className="p-3 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-semibold text-slate-900 truncate">{d.title}</div>
-                        <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                        <div className="font-semibold text-crm-g900 truncate">{d.title}</div>
+                        <div className="text-[11px] text-crm-g500 font-mono tabular-nums mt-0.5">
                           {toPersianDigits(formatIRR(d.amount))} ریال · گرید {d.gradeCode || 'E'}
                         </div>
                       </div>
                       {d.accountingSyncStatus === 'synced' ? (
-                        <span className="text-emerald-700 font-semibold text-[11px] shrink-0">
+                        <span className="text-crm-success font-semibold text-[11px] shrink-0">
                           ارسال‌شده ({d.accountingInvoiceNo || 'تایید'})
                         </span>
                       ) : (
@@ -835,7 +835,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                           type="button"
                           disabled={isSepidar || pushingDealId === d.id}
                           onClick={() => handlePushDeal(d.id)}
-                          className="px-3 py-1.5 bg-[#1c2841] hover:bg-slate-800 text-white rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                          className="px-3 py-1.5 bg-[#2E2F33] hover:bg-crm-g800 text-white rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           {pushingDealId === d.id ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
@@ -851,30 +851,30 @@ export async function submitWebsiteOrderToCrm(payload: {
               </div>
 
               {/* Accounting Sync Logs */}
-              <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
+              <div className="lg:col-span-7 bg-white border border-crm-g200 rounded-lg overflow-hidden">
+                <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g800">
                   تاریخچه ورودی و خروجی حسابداری (Sync Logs)
                 </div>
-                <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                <div className="divide-y divide-crm-g100 max-h-80 overflow-y-auto">
                   {accountingLogs.map((log) => (
                     <div key={log.id} className="p-3 flex items-start justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           <span
                             className={`font-bold text-[11px] ${
-                              log.direction === 'INBOUND' ? 'text-[#00a86b]' : 'text-blue-700'
+                              log.direction === 'INBOUND' ? 'text-[#2F7D57]' : 'text-crm-info'
                             }`}
                           >
                             {log.direction === 'INBOUND' ? 'ورودی از حسابداری' : 'خروجی به حسابداری'}
                           </span>
-                          <span aria-hidden="true" className="text-slate-300">·</span>
-                          <span className="text-[11px] text-slate-500">{log.timestamp}</span>
+                          <span aria-hidden="true" className="text-crm-g300">·</span>
+                          <span className="text-[11px] text-crm-g500">{log.timestamp}</span>
                         </div>
-                        <div className="text-slate-800 leading-relaxed">{log.summary}</div>
+                        <div className="text-crm-g800 leading-relaxed">{log.summary}</div>
                       </div>
                       <span
                         className={`text-[11px] font-semibold shrink-0 ${
-                          log.status === 'success' ? 'text-emerald-700' : 'text-red-600'
+                          log.status === 'success' ? 'text-crm-success' : 'text-crm-danger'
                         }`}
                       >
                         {log.status === 'success' ? 'موفق' : 'خطا'}
@@ -891,25 +891,25 @@ export async function submitWebsiteOrderToCrm(payload: {
         {activeTab === 'website' && (
           <div className="space-y-5 text-xs">
             {/* Live OAuth2 Connector to sanatpish.com API */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="bg-white border border-crm-g200 rounded-lg p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-crm-g100">
                 <div>
-                  <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-[#009688]" />
+                  <div className="font-bold text-sm text-crm-g900 flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-[#E56B1E]" />
                     <span>اتصال زنده OAuth2 به سایت sanatpish.com (دریافت استعلام‌ها، مشتریان و ۱۰٬۴۳۸ کالا)</span>
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-crm-g500 mt-1">
                     درخواست‌های مشتری در حالت دیتابیس مشترک مستقیماً از PostgreSQL سایت دریافت می‌شوند؛ این OAuth برای دریافت فهرست مشتریان/سفارش‌ها و ثبت پاسخ قیمت روی همان درخواست استفاده می‌شود.
                     Client Secret فقط روی سرور CRM نگهداری می‌شود.
                   </p>
-                  <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-[11px] leading-6 text-blue-950">
+                  <div className="mt-2 rounded-lg border border-crm-info-soft bg-crm-info-soft p-3 text-[11px] leading-6 text-crm-info">
                     <strong>ساخت دسترسی در سایت:</strong> در پنل مدیر سایت به «تنظیمات ← اتصالات و API ← مدیریت کلیدهای API خصوصی» برو و یک Client بساز.
                     دسترسی‌های لازم: <code>inquiries:read</code>، <code>quotes:write</code>، <code>orders:read</code>، <code>orders:write</code> و برای دریافت اطلاعات تماس <code>customers:read</code>.
                     سپس Client ID و Client Secret را اینجا وارد و «تست اتصال واقعی» را اجرا کن. برای تغییر وضعیت استعلام از CRM، <code>inquiries:write</code> نیز لازم است.
                   </div>
                 </div>
                 {sanatpishConfig.lastSyncStatus === 'success' && (
-                  <span className="text-[11px] font-semibold text-emerald-700">
+                  <span className="text-[11px] font-semibold text-crm-success">
                     متصل ({toPersianDigits(sanatpishConfig.connectedScopes.length)} دسترسی فعال)
                   </span>
                 )}
@@ -917,32 +917,32 @@ export async function submitWebsiteOrderToCrm(payload: {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">آدرس پایه سایت</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">آدرس پایه سایت</label>
                   <input
                     type="url"
                     dir="ltr"
                     value={spBaseUrl}
                     onChange={(e) => setSpBaseUrl(e.target.value)}
                     placeholder="https://sanatpish.com"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Client ID</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">Client ID</label>
                   <input
                     type="text"
                     dir="ltr"
                     value={spClientId}
                     onChange={(e) => setSpClientId(e.target.value)}
                     placeholder="spc_..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-crm-g700 mb-1">
                     Client Secret{' '}
                     {sanatpishConfig.hasClientSecret && (
-                      <span className="text-emerald-700 font-normal">
+                      <span className="text-crm-success font-normal">
                         (ذخیره‌شده روی سرور: {sanatpishConfig.clientSecretMasked})
                       </span>
                     )}
@@ -957,13 +957,13 @@ export async function submitWebsiteOrderToCrm(payload: {
                         ? 'برای تغییر، کلید جدید وارد کنید...'
                         : 'spc_sec_...'
                     }
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="text-[11px] text-slate-600">
+                <div className="text-[11px] text-crm-g600">
                   {sanatpishConfig.lastSyncMessage || 'آماده اتصال زنده به sanatpish.com'}
                   {sanatpishConfig.lastSyncAt ? ` · ${sanatpishConfig.lastSyncAt}` : ''}
                 </div>
@@ -972,7 +972,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isSavingSp}
                     onClick={handleSaveSanatpishOAuth}
-                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-md font-semibold cursor-pointer disabled:opacity-50"
+                    className="px-3.5 py-2 bg-crm-g900 hover:bg-crm-g800 text-white rounded-md font-semibold cursor-pointer disabled:opacity-50"
                   >
                     {isSavingSp ? 'در حال ذخیره...' : 'ذخیره مشخصات اتصال'}
                   </button>
@@ -980,7 +980,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isPingingSp}
                     onClick={handlePingSanatpish}
-                    className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-md font-semibold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                    className="px-3.5 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g800 rounded-md font-semibold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                   >
                     {isPingingSp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>پینگ زنده (/integrations/me)</span>
@@ -989,7 +989,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isTestingSp}
                     onClick={handleTestSanatpishOAuth}
-                    className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-md font-semibold cursor-pointer disabled:opacity-50"
+                    className="px-3.5 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g800 rounded-md font-semibold cursor-pointer disabled:opacity-50"
                   >
                     {isTestingSp ? 'در حال تست...' : 'تست کامل مسیرها'}
                   </button>
@@ -997,7 +997,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isSyncingSp}
                     onClick={handleSyncSanatpishNow}
-                    className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSp ? 'animate-spin' : ''}`} />
                     <span>بازیابی و همگام‌سازی کامل</span>
@@ -1007,16 +1007,16 @@ export async function submitWebsiteOrderToCrm(payload: {
 
               {/* 15s Poller Live Telemetry & Control Card */}
               {syncState && (
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md flex flex-wrap items-center justify-between gap-4">
+                <div className="p-3.5 bg-crm-g50 border border-crm-g200 rounded-md flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <div className="font-bold text-slate-900 flex items-center gap-2">
+                    <div className="font-bold text-crm-g900 flex items-center gap-2">
                       <span
                         className={`w-2.5 h-2.5 rounded-full ${
                           syncState.isPaused
-                            ? 'bg-amber-500'
+                            ? 'bg-crm-warning'
                             : syncState.consecutiveFailures > 0
-                              ? 'bg-rose-500'
-                              : 'bg-emerald-500'
+                              ? 'bg-crm-danger'
+                              : 'bg-crm-success'
                         }`}
                       />
                       <span>
@@ -1024,7 +1024,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                         {syncState.isPaused ? 'مکث‌شده' : 'فعال'}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                    <div className="text-[11px] text-crm-g600 flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
                       <span>آخرین بررسی: {syncState.lastPollAt || '—'}</span>
                       <span>آخرین موفقیت: {syncState.lastSuccessfulPollAt || '—'}</span>
                       <span>کل چرخه‌ها: {toPersianDigits(syncState.stats.totalPolls)}</span>
@@ -1032,13 +1032,13 @@ export async function submitWebsiteOrderToCrm(payload: {
                       <span>مشتری واردشده: {toPersianDigits(syncState.stats.newCustomersImported)}</span>
                       <span>رفع تعارض 409: {toPersianDigits(syncState.stats.conflictsRecovered)}</span>
                       {syncState.consecutiveFailures > 0 && (
-                        <span className="text-rose-700 font-semibold">
+                        <span className="text-crm-danger font-semibold">
                           خطای متوالی: {toPersianDigits(syncState.consecutiveFailures)}
                         </span>
                       )}
                     </div>
                     {syncState.lastError && (
-                      <div className="text-[11px] text-rose-600">{syncState.lastError}</div>
+                      <div className="text-[11px] text-crm-danger">{syncState.lastError}</div>
                     )}
                   </div>
                   <button
@@ -1047,8 +1047,8 @@ export async function submitWebsiteOrderToCrm(payload: {
                     onClick={handleToggleSanatpishPolling}
                     className={`px-3.5 py-2 rounded-md font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                       syncState.isPaused
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                        ? 'bg-crm-success hover:bg-crm-success text-white'
+                        : 'bg-crm-warning-soft hover:bg-crm-warning-soft text-crm-warning border border-crm-warning'
                     }`}
                   >
                     {syncState.isPaused ? (
@@ -1068,40 +1068,40 @@ export async function submitWebsiteOrderToCrm(payload: {
 
               {/* Ready vs Missing Endpoints Matrix + Incoming Webhook Contracts */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
-                  <div className="font-bold text-slate-900">
+                <div className="p-3.5 bg-crm-g50 border border-crm-g200 rounded-md space-y-2">
+                  <div className="font-bold text-crm-g900">
                     وضعیت مسیرهای API سمت سایت sanatpish.com
                   </div>
                   <div className="space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-1.5">
-                      <span className="font-mono text-slate-800" dir="ltr">
+                    <div className="flex items-center justify-between gap-2 bg-white border border-crm-g200 rounded px-2.5 py-1.5">
+                      <span className="font-mono text-crm-g800" dir="ltr">
                         POST /auth/token · GET /integrations/me · GET /catalog/skus
                       </span>
-                      <span className="text-emerald-700 font-semibold shrink-0">متصل و آماده</span>
+                      <span className="text-crm-success font-semibold shrink-0">متصل و آماده</span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-1.5">
-                      <span className="font-mono text-slate-800" dir="ltr">
+                    <div className="flex items-center justify-between gap-2 bg-white border border-crm-g200 rounded px-2.5 py-1.5">
+                      <span className="font-mono text-crm-g800" dir="ltr">
                         GET /customers · PATCH /customers/{'{crm:|profile:}id'}
                       </span>
-                      <span className="text-emerald-700 font-semibold shrink-0">متصل و آماده</span>
+                      <span className="text-crm-success font-semibold shrink-0">متصل و آماده</span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-1.5">
-                      <span className="font-mono text-slate-800" dir="ltr">
+                    <div className="flex items-center justify-between gap-2 bg-white border border-crm-g200 rounded px-2.5 py-1.5">
+                      <span className="font-mono text-crm-g800" dir="ltr">
                         GET /inquiries · POST /inquiries/{'{id}'}/response · GET /quotes · GET /orders
                       </span>
-                      <span className="text-emerald-700 font-semibold shrink-0">متصل و آماده</span>
+                      <span className="text-crm-success font-semibold shrink-0">متصل و آماده</span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
-                      <span className="text-amber-900">
+                    <div className="flex items-center justify-between gap-2 bg-crm-warning-soft border border-crm-warning-soft rounded px-2.5 py-1.5">
+                      <span className="text-crm-warning">
                         انتشار فاکتور نهایی به سایت، رویدادهای FORZA، سبد خرید/پرداخت لحظه‌ای و تیکتینگ
                       </span>
-                      <span className="text-amber-800 font-semibold shrink-0">Pending (نیازمند API/Webhook سایت)</span>
+                      <span className="text-crm-warning font-semibold shrink-0">Pending (نیازمند API/Webhook سایت)</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
-                  <div className="font-bold text-slate-900">
+                <div className="p-3.5 bg-crm-g50 border border-crm-g200 rounded-md space-y-2">
+                  <div className="font-bold text-crm-g900">
                     قرارداد ۵ وب‌هوک ورودی آماده در CRM (برای تیم فنی سایت)
                   </div>
                   <div className="space-y-1.5 font-mono text-[11px]" dir="ltr">
@@ -1114,20 +1114,20 @@ export async function submitWebsiteOrderToCrm(payload: {
                     ].map((whPath) => (
                       <div
                         key={whPath}
-                        className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-1"
+                        className="flex items-center justify-between gap-2 bg-white border border-crm-g200 rounded px-2.5 py-1"
                       >
-                        <span className="truncate text-slate-700">POST {whPath}</span>
+                        <span className="truncate text-crm-g700">POST {whPath}</span>
                         <button
                           type="button"
                           onClick={() => copyText(`${originUrl}${whPath}`, 'آدرس وب‌هوک')}
-                          className="text-teal-700 hover:underline font-sans text-[10.5px] shrink-0 cursor-pointer"
+                          className="text-crm-brand-hover hover:underline font-sans text-[10.5px] shrink-0 cursor-pointer"
                         >
                           کپی
                         </button>
                       </div>
                     ))}
                   </div>
-                  <div className="text-[10.5px] text-slate-500">
+                  <div className="text-[10.5px] text-crm-g500">
                     احراز هویت وب‌هوک‌ها از طریق هدر <span className="font-mono" dir="ltr">x-sanatpish-webhook-signature</span> (HMAC-SHA256 با <span className="font-mono" dir="ltr">SANATPISH_WEBHOOK_SECRET</span>) یا <span className="font-mono" dir="ltr">x-webhook-secret</span> انجام می‌شود.
                   </div>
                 </div>
@@ -1136,9 +1136,9 @@ export async function submitWebsiteOrderToCrm(payload: {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* API Keys Management */}
-              <div className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-4 space-y-4">
-                <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                  <Key className="w-4 h-4 text-[#009688]" />
+              <div className="lg:col-span-6 bg-white border border-crm-g200 rounded-lg p-4 space-y-4">
+                <div className="font-bold text-sm text-crm-g900 flex items-center gap-2">
+                  <Key className="w-4 h-4 text-[#E56B1E]" />
                   <span>مدیریت کلیدهای API سایت sanatpish.com</span>
                 </div>
 
@@ -1148,12 +1148,12 @@ export async function submitWebsiteOrderToCrm(payload: {
                     value={newKeyName}
                     onChange={(e) => setNewKeyName(e.target.value)}
                     placeholder="نام کلید (مثلاً: سرور اصلی React sanatpish.com)"
-                    className="flex-1 px-3 py-2 border border-slate-300 rounded-md"
+                    className="flex-1 px-3 py-2 border border-crm-g300 rounded-md"
                   />
                   <button
                     type="button"
                     onClick={handleGenerateApiKey}
-                    className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-4 h-4" />
                     <span>تولید کلید جدید</span>
@@ -1161,18 +1161,18 @@ export async function submitWebsiteOrderToCrm(payload: {
                 </div>
 
                 {newlyCreatedKey && (
-                  <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-md space-y-1.5">
-                    <div className="font-bold text-emerald-900">
+                  <div className="p-3 bg-crm-success-soft border border-crm-success rounded-md space-y-1.5">
+                    <div className="font-bold text-crm-success">
                       کلید جدید تولید شد (به دلایل امنیتی فقط همین یک بار نمایش داده می‌شود):
                     </div>
-                    <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded p-2">
-                      <code className="font-mono text-[11px] text-slate-900 break-all" dir="ltr">
+                    <div className="flex items-center justify-between gap-2 bg-white border border-crm-success-soft rounded p-2">
+                      <code className="font-mono text-[11px] text-crm-g900 break-all" dir="ltr">
                         {newlyCreatedKey}
                       </code>
                       <button
                         type="button"
                         onClick={() => copyText(newlyCreatedKey, 'کلید API')}
-                        className="px-2.5 py-1 bg-emerald-600 text-white rounded text-[11px] font-semibold cursor-pointer shrink-0"
+                        className="px-2.5 py-1 bg-crm-success text-white rounded text-[11px] font-semibold cursor-pointer shrink-0"
                       >
                         کپی کلید
                       </button>
@@ -1180,19 +1180,19 @@ export async function submitWebsiteOrderToCrm(payload: {
                   </div>
                 )}
 
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-md">
+                <div className="divide-y divide-crm-g100 border border-crm-g200 rounded-md">
                   {websiteIntegration.apiKeys.map((k) => (
                     <div key={k.id} className="p-3 flex items-center justify-between gap-3">
                       <div>
-                        <div className="font-semibold text-slate-900">{k.name}</div>
-                        <div className="font-mono text-[11px] text-slate-500 mt-0.5" dir="ltr">
+                        <div className="font-semibold text-crm-g900">{k.name}</div>
+                        <div className="font-mono text-[11px] text-crm-g500 mt-0.5" dir="ltr">
                           {k.preview} · ایجاد: {k.createdAt}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleRevokeKey(k.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                        className="p-1.5 text-crm-g400 hover:text-crm-danger hover:bg-crm-danger-soft rounded cursor-pointer"
                         title="ابطال کلید"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1203,38 +1203,38 @@ export async function submitWebsiteOrderToCrm(payload: {
               </div>
 
               {/* Outbound Webhook Settings */}
-              <div className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-4 space-y-4">
-                <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                  <Webhook className="w-4 h-4 text-[#009688]" />
+              <div className="lg:col-span-6 bg-white border border-crm-g200 rounded-lg p-4 space-y-4">
+                <div className="font-bold text-sm text-crm-g900 flex items-center gap-2">
+                  <Webhook className="w-4 h-4 text-[#E56B1E]" />
                   <span>وب‌هوک خروجی به سایت sanatpish.com</span>
                 </div>
 
                 <div className="space-y-3">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">آدرس وب‌سایت</label>
+                    <label className="block font-semibold text-crm-g700 mb-1">آدرس وب‌سایت</label>
                     <input
                       type="url"
                       value={siteUrl}
                       onChange={(e) => setSiteUrl(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                      className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                       dir="ltr"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
+                    <label className="block font-semibold text-crm-g700 mb-1">
                       آدرس دریافت وب‌هوک در سایت شما (Webhook URL)
                     </label>
                     <input
                       type="url"
                       value={webhookUrl}
                       onChange={(e) => setWebhookUrl(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                      className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                       dir="ltr"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1.5">
+                    <label className="block font-semibold text-crm-g700 mb-1.5">
                       رویدادهای ارسال خودکار به سایت:
                     </label>
                     <div className="grid grid-cols-2 gap-2">
@@ -1246,7 +1246,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                       ].map((ev) => (
                         <label
                           key={ev.id}
-                          className="flex items-center gap-2 p-2 border border-slate-200 rounded cursor-pointer hover:bg-slate-50"
+                          className="flex items-center gap-2 p-2 border border-crm-g200 rounded cursor-pointer hover:bg-crm-g50"
                         >
                           <input
                             type="checkbox"
@@ -1258,7 +1258,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                                   : [...prev, ev.id]
                               )
                             }
-                            className="accent-[#009688]"
+                            className="accent-[#E56B1E]"
                           />
                           <span>{ev.label}</span>
                         </label>
@@ -1271,7 +1271,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                       type="button"
                       disabled={isSavingWeb}
                       onClick={handleSaveWebsite}
-                      className="px-4 py-2 bg-[#1c2841] hover:bg-slate-800 text-white rounded-md font-semibold cursor-pointer"
+                      className="px-4 py-2 bg-[#2E2F33] hover:bg-crm-g800 text-white rounded-md font-semibold cursor-pointer"
                     >
                       ذخیره تنظیمات وب‌هوک
                     </button>
@@ -1279,7 +1279,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                       type="button"
                       disabled={isTestingWebhook}
                       onClick={handleTestWebhook}
-                      className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       {isTestingWebhook && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>ارسال وب‌هوک آزمایشی</span>
@@ -1290,14 +1290,14 @@ export async function submitWebsiteOrderToCrm(payload: {
             </div>
 
             {/* LIVE INTERACTIVE API PLAYGROUND */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div className="bg-white border border-crm-g200 rounded-lg p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-crm-g200 pb-3">
                 <div>
-                  <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <Play className="w-4 h-4 text-[#00a86b]" />
+                  <h2 className="font-bold text-sm text-crm-g900 flex items-center gap-2">
+                    <Play className="w-4 h-4 text-[#2F7D57]" />
                     <span>شبیه‌ساز زنده API سایت React (تست واقعی Endpointهای /api/v1/*)</span>
                   </h2>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-[11px] text-crm-g500 mt-0.5">
                     همین الان ببینید سایت `sanatpish.com` چه داده‌ای از CRM می‌گیرد و چگونه سفارش مشتری مستقیماً در «کاریز سایت» ثبت می‌شود.
                   </p>
                 </div>
@@ -1305,11 +1305,11 @@ export async function submitWebsiteOrderToCrm(payload: {
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">انتخاب مشتری</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">انتخاب مشتری</label>
                   <select
                     value={pgCustomerId}
                     onChange={(e) => setPgCustomerId(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-md bg-white"
+                    className="w-full px-2.5 py-2 border border-crm-g300 rounded-md bg-white"
                   >
                     {contacts.map((c) => (
                       <option key={c.id} value={c.mobile || c.id}>
@@ -1320,11 +1320,11 @@ export async function submitWebsiteOrderToCrm(payload: {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کالا جهت تست سفارش سایت</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">کالا جهت تست سفارش سایت</label>
                   <select
                     value={pgOrderSku}
                     onChange={(e) => setPgOrderSku(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-md bg-white"
+                    className="w-full px-2.5 py-2 border border-crm-g300 rounded-md bg-white"
                   >
                     {priceListItems.map((it) => (
                       <option key={it.id} value={it.sku}>
@@ -1336,21 +1336,21 @@ export async function submitWebsiteOrderToCrm(payload: {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">تعداد</label>
+                    <label className="block font-semibold text-crm-g700 mb-1">تعداد</label>
                     <input
                       type="number"
                       min="1"
                       value={pgOrderQty}
                       onChange={(e) => setPgOrderQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full px-2.5 py-2 border border-slate-300 rounded-md font-mono text-center"
+                      className="w-full px-2.5 py-2 border border-crm-g300 rounded-md font-mono text-center"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">روش پرداخت</label>
+                    <label className="block font-semibold text-crm-g700 mb-1">روش پرداخت</label>
                     <select
                       value={pgPaymentMethod}
                       onChange={(e) => setPgPaymentMethod(e.target.value as PaymentMethodType)}
-                      className="w-full px-2 py-2 border border-slate-300 rounded-md bg-white"
+                      className="w-full px-2 py-2 border border-crm-g300 rounded-md bg-white"
                     >
                       <option value="cash">نقدی</option>
                       <option value="credit">اعتباری</option>
@@ -1364,7 +1364,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isRunningPlayground}
                     onClick={handleRunPlaygroundPrices}
-                    className="flex-1 px-3 py-2 bg-[#1c2841] hover:bg-slate-800 text-white rounded-md font-semibold cursor-pointer whitespace-nowrap"
+                    className="flex-1 px-3 py-2 bg-[#2E2F33] hover:bg-crm-g800 text-white rounded-md font-semibold cursor-pointer whitespace-nowrap"
                   >
                     دریافت قیمت پنل
                   </button>
@@ -1372,7 +1372,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                     type="button"
                     disabled={isRunningPlayground}
                     onClick={handleRunPlaygroundOrder}
-                    className="flex-1 px-3 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold cursor-pointer whitespace-nowrap"
+                    className="flex-1 px-3 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold cursor-pointer whitespace-nowrap"
                   >
                     ثبت سفارش سایت
                   </button>
@@ -1380,21 +1380,21 @@ export async function submitWebsiteOrderToCrm(payload: {
               </div>
 
               {pgResponse && (
-                <div className="rounded-lg border border-slate-300 overflow-hidden">
-                  <div className="px-3.5 py-2 bg-slate-800 text-slate-200 font-mono text-[11px] flex items-center justify-between" dir="ltr">
+                <div className="rounded-lg border border-crm-g300 overflow-hidden">
+                  <div className="px-3.5 py-2 bg-crm-g800 text-crm-g200 font-mono text-[11px] flex items-center justify-between" dir="ltr">
                     <span>{pgResponse.endpoint}</span>
                     <span
                       className={
                         pgResponse.status === 200 || pgResponse.status === 201
-                          ? 'text-emerald-400 font-bold'
-                          : 'text-red-400 font-bold'
+                          ? 'text-crm-success font-bold'
+                          : 'text-crm-danger font-bold'
                       }
                     >
                       HTTP {pgResponse.status}
                     </span>
                   </div>
                   <pre
-                    className="p-3.5 bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-72 text-left"
+                    className="p-3.5 bg-crm-g950 text-crm-success text-[11px] font-mono overflow-x-auto max-h-72 text-left"
                     dir="ltr"
                   >
                     {JSON.stringify(pgResponse.body || { error: pgResponse.error }, null, 2)}
@@ -1405,45 +1405,45 @@ export async function submitWebsiteOrderToCrm(payload: {
 
             {/* Ready React Code Snippet + Webhook Logs */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                  <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <Code2 className="w-4 h-4 text-[#009688]" />
+              <div className="lg:col-span-7 bg-white border border-crm-g200 rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 bg-crm-g50 border-b border-crm-g200 flex items-center justify-between">
+                  <span className="font-bold text-crm-g800 flex items-center gap-1.5">
+                    <Code2 className="w-4 h-4 text-[#E56B1E]" />
                     <span>کد آماده اتصال برای پروژه React شما (sanatpish.com)</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => copyText(reactHookSnippet, 'کد اتصال React')}
-                    className="text-[#009688] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                    className="text-[#E56B1E] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>کپی کد</span>
                   </button>
                 </div>
                 <pre
-                  className="p-4 bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto text-left leading-relaxed"
+                  className="p-4 bg-crm-g900 text-crm-g100 text-[11px] font-mono overflow-x-auto text-left leading-relaxed"
                   dir="ltr"
                 >
                   {reactHookSnippet}
                 </pre>
               </div>
 
-              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
+              <div className="lg:col-span-5 bg-white border border-crm-g200 rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g800">
                   تاریخچه وب‌هوک‌های خروجی به سایت
                 </div>
-                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                <div className="divide-y divide-crm-g100 max-h-72 overflow-y-auto">
                   {websiteIntegration.webhookLogs.map((w) => (
                     <div key={w.id} className="p-3 space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-slate-800 text-[11px]">{w.event}</span>
+                        <span className="font-mono font-bold text-crm-g800 text-[11px]">{w.event}</span>
                         <span
                           className={`text-[11px] font-semibold ${
                             w.status === 'delivered'
-                              ? 'text-emerald-700'
+                              ? 'text-crm-success'
                               : w.status === 'failed'
-                              ? 'text-red-600'
-                              : 'text-amber-700'
+                              ? 'text-crm-danger'
+                              : 'text-crm-warning'
                           }`}
                         >
                           {w.status === 'delivered'
@@ -1453,8 +1453,8 @@ export async function submitWebsiteOrderToCrm(payload: {
                             : 'ثبت در صف همگام‌سازی'}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-600">{w.summary}</div>
-                      <div className="text-[10px] text-slate-400">{w.timestamp}</div>
+                      <div className="text-[11px] text-crm-g600">{w.summary}</div>
+                      <div className="text-[10px] text-crm-g400">{w.timestamp}</div>
                     </div>
                   ))}
                 </div>
@@ -1462,25 +1462,25 @@ export async function submitWebsiteOrderToCrm(payload: {
             </div>
 
             {/* Redacted API Audit Logs Table (Sanatpish Outbound / Poller / Inbound Webhooks) */}
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <div className="font-bold text-slate-900 flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-[#009688]" />
+            <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
+              <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 flex items-center justify-between">
+                <div className="font-bold text-crm-g900 flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-[#E56B1E]" />
                   <span>گزارش ممیزی درخواست‌های API و وب‌هوک‌ها (بدون نمایش کلید یا توکن)</span>
                 </div>
-                <span className="text-[11px] text-slate-500 tabular-nums">
+                <span className="text-[11px] text-crm-g500 tabular-nums">
                   {toPersianDigits(apiAuditLogs.length)} رکورد اخیر
                 </span>
               </div>
 
               {apiAuditLogs.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500">
+                <div className="p-6 text-center text-xs text-crm-g500">
                   هنوز تراکنش API ثبت نشده است. با پینگ، همگام‌سازی یا دریافت وب‌هوک، گزارش‌ها اینجا ثبت می‌شوند.
                 </div>
               ) : (
                 <div className="overflow-x-auto max-h-80">
                   <table className="w-full text-[11px] text-right border-collapse">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0">
+                    <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600 sticky top-0">
                       <tr>
                         <th className="py-2 px-3">زمان</th>
                         <th className="py-2 px-3">جهت</th>
@@ -1490,35 +1490,35 @@ export async function submitWebsiteOrderToCrm(payload: {
                         <th className="py-2 px-3">نتیجه / خلاصه</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-crm-g100">
                       {apiAuditLogs.slice(0, 40).map((log) => (
-                        <tr key={log.id} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 tabular-nums text-slate-500 whitespace-nowrap">
+                        <tr key={log.id} className="hover:bg-crm-g50">
+                          <td className="py-2 px-3 tabular-nums text-crm-g500 whitespace-nowrap">
                             {log.timestamp}
                           </td>
                           <td className="py-2 px-3 font-mono text-[10.5px] whitespace-nowrap">
                             {log.direction}
                           </td>
-                          <td className="py-2 px-3 font-mono text-slate-800 whitespace-nowrap" dir="ltr">
+                          <td className="py-2 px-3 font-mono text-crm-g800 whitespace-nowrap" dir="ltr">
                             {log.method} {log.path}
                           </td>
                           <td className="py-2 px-3 tabular-nums font-bold whitespace-nowrap">
                             <span
                               className={
                                 log.statusCode >= 200 && log.statusCode < 300
-                                  ? 'text-emerald-700'
+                                  ? 'text-crm-success'
                                   : log.statusCode === 409
-                                    ? 'text-amber-700'
-                                    : 'text-rose-600'
+                                    ? 'text-crm-warning'
+                                    : 'text-crm-danger'
                               }
                             >
                               {log.statusCode}
                             </span>
                           </td>
-                          <td className="py-2 px-3 tabular-nums text-slate-500 whitespace-nowrap">
+                          <td className="py-2 px-3 tabular-nums text-crm-g500 whitespace-nowrap">
                             {toPersianDigits(log.durationMs)} ms
                           </td>
-                          <td className="py-2 px-3 text-slate-700 max-w-md truncate">
+                          <td className="py-2 px-3 text-crm-g700 max-w-md truncate">
                             {log.summary}
                           </td>
                         </tr>
@@ -1534,13 +1534,13 @@ export async function submitWebsiteOrderToCrm(payload: {
         {/* ==================== TAB 3: JSON DB & SUPABASE MIGRATION ==================== */}
         {activeTab === 'database' && (
           <div className="space-y-5 text-xs">
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+            <div className="bg-white border border-crm-g200 rounded-lg p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-crm-g200 pb-4">
                 <div>
-                  <h2 className="font-bold text-sm text-slate-900">
+                  <h2 className="font-bold text-sm text-crm-g900">
                     ذخیره‌سازی فعلی: دیتابیس فایل JSON سمت سرور (آماده مهاجرت مستقیم به Supabase)
                   </h2>
-                  <p className="text-slate-600 mt-1">
+                  <p className="text-crm-g600 mt-1">
                     تمام اطلاعات مشتریان، ۵ لیست قیمت، شرایط پرداخت، معاملات و لاگ‌ها به‌صورت دائمی در ساختار رابطه‌ای استاندارد ذخیره می‌شوند و پس از رفرش یا ری‌استارت حفظ می‌گردند.
                   </p>
                 </div>
@@ -1548,7 +1548,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                   <a
                     href="/api/crm/supabase-schema"
                     download="sanatpish-crm-supabase-schema.sql"
-                    className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold flex items-center gap-1.5"
+                    className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4" />
                     <span>دانلود اسکریپت SQL برای Supabase</span>
@@ -1556,7 +1556,7 @@ export async function submitWebsiteOrderToCrm(payload: {
                   <a
                     href="/api/crm/database-backup"
                     download="sanatpish-crm-backup.json"
-                    className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md font-semibold flex items-center gap-1.5"
+                    className="px-3.5 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md font-semibold flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4" />
                     <span>دانلود بکاپ کامل JSON</span>
@@ -1565,35 +1565,35 @@ export async function submitWebsiteOrderToCrm(payload: {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-                <div className="p-3.5 border border-slate-200 rounded-lg">
-                  <div className="text-[11px] text-slate-500">موتور فعلی</div>
-                  <div className="font-mono font-bold text-slate-900 mt-1">{dbMeta.storageEngine}</div>
+                <div className="p-3.5 border border-crm-g200 rounded-lg">
+                  <div className="text-[11px] text-crm-g500">موتور فعلی</div>
+                  <div className="font-mono font-bold text-crm-g900 mt-1">{dbMeta.storageEngine}</div>
                 </div>
-                <div className="p-3.5 border border-slate-200 rounded-lg">
-                  <div className="text-[11px] text-slate-500">مشتریان ثبت‌شده</div>
-                  <div className="font-mono tabular-nums font-bold text-slate-900 mt-1 text-base">
+                <div className="p-3.5 border border-crm-g200 rounded-lg">
+                  <div className="text-[11px] text-crm-g500">مشتریان ثبت‌شده</div>
+                  <div className="font-mono tabular-nums font-bold text-crm-g900 mt-1 text-base">
                     {toPersianDigits(contacts.length)}
                   </div>
                 </div>
-                <div className="p-3.5 border border-slate-200 rounded-lg">
-                  <div className="text-[11px] text-slate-500">کالاهای کاتالوگ</div>
-                  <div className="font-mono tabular-nums font-bold text-slate-900 mt-1 text-base">
+                <div className="p-3.5 border border-crm-g200 rounded-lg">
+                  <div className="text-[11px] text-crm-g500">کالاهای کاتالوگ</div>
+                  <div className="font-mono tabular-nums font-bold text-crm-g900 mt-1 text-base">
                     {toPersianDigits(priceListItems.length)}
                   </div>
                 </div>
-                <div className="p-3.5 border border-slate-200 rounded-lg">
-                  <div className="text-[11px] text-slate-500">معاملات فعال</div>
-                  <div className="font-mono tabular-nums font-bold text-slate-900 mt-1 text-base">
+                <div className="p-3.5 border border-crm-g200 rounded-lg">
+                  <div className="text-[11px] text-crm-g500">معاملات فعال</div>
+                  <div className="font-mono tabular-nums font-bold text-crm-g900 mt-1 text-base">
                     {toPersianDigits(deals.length)}
                   </div>
                 </div>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
-                <div className="font-bold text-slate-800">
+              <div className="bg-crm-g50 border border-crm-g200 rounded-lg p-4 space-y-2">
+                <div className="font-bold text-crm-g800">
                   مسیر انتقال سریع از JSON به Supabase در فاز بعد:
                 </div>
-                <ol className="list-decimal list-inside space-y-1.5 text-slate-600 leading-relaxed">
+                <ol className="list-decimal list-inside space-y-1.5 text-crm-g600 leading-relaxed">
                   <li>فایل SQL بالا را در بخش SQL Editor پروژه Supabase خود اجرا کنید تا تمام جداول (`price_lists`, `price_list_items`, `contacts`, `deals`, `api_keys`, `integration_logs`) ساخته شوند.</li>
                   <li>فایل بکاپ JSON را وارد جداول کنید و کلید `SUPABASE_URL` و `SUPABASE_SERVICE_ROLE_KEY` را در متغیرهای محیطی سرور قرار دهید.</li>
                   <li>هیچ تغییری در فرانت‌اند یا APIهای سایت `sanatpish.com` لازم نیست؛ تمام قراردادهای داده دقیقاً یکسان طراحی شده‌اند.</li>

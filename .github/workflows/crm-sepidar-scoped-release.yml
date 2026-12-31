@@ -156,7 +156,13 @@ jobs:
           cp crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql "$package/"
           cp crm/database/migrations/0017_crm_sepidyar_v1_document_stocks.sql "$package/"
           cp crm/database/migrations/0018_crm_sepidyar_v1_proforma_delivery.sql "$package/"
-          (cd "$package" && sha256sum "$bundle" 0015_crm_sepidyar_v1_all_reference_data.sql 0016_crm_sepidyar_v1_sales_documents.sql 0017_crm_sepidyar_v1_document_stocks.sql 0018_crm_sepidyar_v1_proforma_delivery.sql > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cp crm/database/migrations/0019_crm_inventory_reservation.sql "$package/"
+          cp crm/database/migrations/0020_crm_order_fulfillment.sql "$package/"
+          cp crm/database/migrations/0021_crm_sepidyar_v1_document_deletions.sql "$package/"
+          cp crm/database/migrations/0022_crm_contact_archiving.sql "$package/"
+          cp crm/database/migrations/0023_crm_contact_source_description.sql "$package/"
+          cp crm/database/migrations/0024_crm_inventory_source_binding_defaults.sql "$package/"
+          (cd "$package" && sha256sum "$bundle" 0015_crm_sepidyar_v1_all_reference_data.sql 0016_crm_sepidyar_v1_sales_documents.sql 0017_crm_sepidyar_v1_document_stocks.sql 0018_crm_sepidyar_v1_proforma_delivery.sql 0019_crm_inventory_reservation.sql 0020_crm_order_fulfillment.sql 0021_crm_sepidyar_v1_document_deletions.sql 0022_crm_contact_archiving.sql 0023_crm_contact_source_description.sql 0024_crm_inventory_source_binding_defaults.sql > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: sanatpish-crm-scoped-${{ github.event.pull_request.head.sha || github.sha }}

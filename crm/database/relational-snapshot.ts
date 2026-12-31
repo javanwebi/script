@@ -34,6 +34,11 @@ const ARRAY_ROOTS = new Set([
   'commissionRecords', 'factories', 'forzaRecords', 'departments', 'roles', 'users', 'userSessions',
   'approvalRequests', 'auditLogs', 'failedJobs', 'processedWebhookEventIds', 'accountingLogs', 'importLogs',
   'exportLogs', 'customFieldDefinitions', 'attachments', 'pinnedRecords', 'dossierNotes',
+  'inventoryLocations', 'inventoryStockLedger', 'inventoryReceipts', 'inventoryReceiptItems',
+  'inventoryReservations', 'inventoryReservationItems', 'inventoryDiscrepancies',
+  'stockCountSessions', 'stockCountItems', 'warehouseExitChecks',
+  'orderFulfillmentTasks', 'fulfillmentTaskItems',
+  'productCreationRequests', 'productApprovalHistory',
 ]);
 
 const APPEND_ONLY_TABLES = new Set(['audit_logs']);

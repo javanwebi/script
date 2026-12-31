@@ -2,22 +2,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadRelationalSnapshot, SqlExecutor } from '../database/relational-snapshot.ts';
 
 function parseMigrationMetadata(sql: string) {
   const columns: any[] = [];
   const primary: any[] = [];
   const foreign: any[] = [];
-  for (const match of sql.matchAll(/CREATE TABLE crm\."([^"]+)" \(([\s\S]*?)\n\);/g)) {
-    const table = match[1];
-    const body = match[2];
+  for (const match of sql.matchAll(/CREATE TABLE(?: IF NOT EXISTS)? crm\.(?:"([^"]+)"|([a-zA-Z0-9_]+)) \(([\s\S]*?)\n\);/g)) {
+    const table = match[1] || match[2];
+    const body = match[3];
     let ordinal = 0;
     for (const line of body.split('\n')) {
       const trimmed = line.trim();
-      const column = trimmed.match(/^"([^"]+)"\s+(.+?)(?:,)?$/);
-      if (column && !/^(CONSTRAINT|FOREIGN|UNIQUE|CHECK|PRIMARY)/i.test(column[1])) {
-        const name = column[1];
-        const definition = column[2];
+      const column = trimmed.match(/^(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_]*))\s+(.+?)(?:,)?$/);
+      const columnName = column?.[1] || column?.[2];
+      if (column && columnName && !/^(CONSTRAINT|FOREIGN|UNIQUE|CHECK|PRIMARY)/i.test(columnName)) {
+        const name = columnName;
+        const definition = column[3];
         const type = definition.match(/^(?:character varying|double precision|timestamp with time zone|timestamp without time zone|[a-zA-Z]+)/)?.[0] || 'text';
         columns.push({
           table_name: table,
@@ -50,8 +52,13 @@ function parseMigrationMetadata(sql: string) {
 }
 
 function makeClient(rowsByTable: Record<string, any[]> = {}): SqlExecutor {
-  const sqlPath = path.join(process.cwd(), 'crm/database/migrations/0001_crm_relational_foundation.sql');
-  const metadata = parseMigrationMetadata(fs.readFileSync(sqlPath, 'utf8'));
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const migrationDir = path.join(testDir, '..', 'database', 'migrations');
+  const metadata = parseMigrationMetadata(
+    ['0001_crm_relational_foundation.sql', '0019_crm_inventory_reservation.sql', '0020_crm_order_fulfillment.sql']
+      .map((name) => fs.readFileSync(path.join(migrationDir, name), 'utf8'))
+      .join('\n'),
+  );
   return {
     async query(text: string): Promise<{ rows: any[] }> {
       if (text.includes('from crm.schema_metadata')) {
@@ -116,7 +123,7 @@ test('hydrates all CRM singleton roots and initializes empty nested collections 
   assert.ok(Array.isArray(loaded.snapshot.roles));
   assert.ok(Array.isArray(loaded.snapshot.settingsLists.salesReps));
   assert.deepEqual(loaded.snapshot.smsGatewayConfig.customHeadersJson, {});
-  assert.equal(loaded.specs.size, 131);
+  assert.equal(loaded.specs.size, 145);
   assert.equal(loaded.rowKeys.size, 9);
 });
 

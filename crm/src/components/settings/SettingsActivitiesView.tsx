@@ -277,24 +277,24 @@ export default function SettingsActivitiesView({
     const found = AVAILABLE_ICONS.find((i) => i.id === iconId);
     if (found) {
       const Comp = found.icon;
-      return <Comp className="w-4 h-4 text-slate-600" />;
+      return <Comp className="w-4 h-4 text-crm-g600" />;
     }
-    return <Phone className="w-4 h-4 text-slate-600" />;
+    return <Phone className="w-4 h-4 text-crm-g600" />;
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f8fafc] text-right font-sans min-h-screen select-none" dir="rtl">
+    <div className="flex-1 flex flex-col bg-[#F6F6F7] text-right font-sans min-h-screen select-none" dir="rtl">
       {/* Toast */}
       {toastMessage && (
-        <div className="fixed bottom-6 left-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="fixed bottom-6 left-6 z-50 bg-crm-g900 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+          <CheckCircle2 className="w-4 h-4 text-crm-success" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* Top Header matching Image 7 */}
-      <div className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-2xs">
-        <div className="flex items-center gap-8 text-xs font-bold text-slate-800">
+      <div className="bg-white border-b border-crm-g200 px-6 py-3 flex items-center justify-between shadow-2xs">
+        <div className="flex items-center gap-8 text-xs font-bold text-crm-g800">
           {/* Subtle placeholder */}
         </div>
 
@@ -303,7 +303,7 @@ export default function SettingsActivitiesView({
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="bg-[#00897b] hover:bg-[#00796b] text-white px-3.5 py-1.5 rounded-xs text-xs font-bold transition-colors cursor-pointer"
+            className="bg-[#E56B1E] hover:bg-[#CC5C15] text-white px-3.5 py-1.5 rounded-xs text-xs font-bold transition-colors cursor-pointer"
           >
             ایجاد نوع فعالیت جدید
           </button>
@@ -312,53 +312,53 @@ export default function SettingsActivitiesView({
 
       {/* Main Content: Table matching Image 7 */}
       <div className="flex-1 p-6">
-        <div className="bg-white border border-slate-200 rounded-none overflow-visible shadow-2xs">
+        <div className="bg-white border border-crm-g200 rounded-none overflow-visible shadow-2xs">
           <table className="w-full text-right text-xs">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-700 bg-white">
+              <tr className="border-b border-crm-g200 text-crm-g700 bg-white">
                 <th className="p-3.5 font-bold w-1/4">عنوان</th>
                 <th className="p-3.5 font-bold text-center w-28">
                   <span className="inline-flex items-center gap-1">
                     آیکون نمایشی
-                    <Info className="w-3 h-3 text-slate-400" />
+                    <Info className="w-3 h-3 text-crm-g400" />
                   </span>
                 </th>
                 <th className="p-3.5 font-bold text-center w-36">
                   <span className="inline-flex items-center gap-1">
                     مدت زمان پیش فرض
-                    <Info className="w-3 h-3 text-slate-400" />
+                    <Info className="w-3 h-3 text-crm-g400" />
                   </span>
                 </th>
                 <th className="p-3.5 font-bold text-center w-32">
                   <span className="inline-flex items-center gap-1">
                     فعال | غیرفعال
-                    <Info className="w-3 h-3 text-slate-400" />
+                    <Info className="w-3 h-3 text-crm-g400" />
                   </span>
                 </th>
                 <th className="p-3.5 font-bold text-center w-44">
                   <span className="inline-flex items-center gap-1">
                     نمایش در فرم ایجاد فعالیت
-                    <Info className="w-3 h-3 text-slate-400" />
+                    <Info className="w-3 h-3 text-crm-g400" />
                   </span>
                 </th>
                 <th className="p-3.5 font-bold w-16 text-center"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {activities.map((a) => (
-                <tr key={a.id} className="hover:bg-slate-50 transition-colors">
+                <tr key={a.id} className="hover:bg-crm-g50 transition-colors">
                   {/* Title */}
-                  <td className="p-3.5 font-medium text-slate-800">{a.title}</td>
+                  <td className="p-3.5 font-medium text-crm-g800">{a.title}</td>
 
                   {/* Icon preview */}
                   <td className="p-3.5 text-center">
-                    <div className="inline-flex items-center justify-center p-1.5 bg-slate-50 rounded">
+                    <div className="inline-flex items-center justify-center p-1.5 bg-crm-g50 rounded">
                       {renderIcon(a.icon)}
                     </div>
                   </td>
 
                   {/* Default Duration */}
-                  <td className="p-3.5 text-center text-slate-700">
+                  <td className="p-3.5 text-center text-crm-g700">
                     {toPersianDigits(a.defaultDurationMinutes)} دقیقه
                   </td>
 
@@ -368,7 +368,7 @@ export default function SettingsActivitiesView({
                       type="button"
                       onClick={() => handleToggleActive(a.id)}
                       className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        a.isActive ? 'bg-[#009688]' : 'bg-slate-300'
+                        a.isActive ? 'bg-[#E56B1E]' : 'bg-crm-g300'
                       }`}
                     >
                       <span
@@ -380,7 +380,7 @@ export default function SettingsActivitiesView({
                   </td>
 
                   {/* Show in form */}
-                  <td className="p-3.5 text-center text-slate-700">
+                  <td className="p-3.5 text-center text-crm-g700">
                     {a.showInActivityForm ? 'بله' : 'خیر'}
                   </td>
 
@@ -393,28 +393,28 @@ export default function SettingsActivitiesView({
                           activeDropdownId === a.id ? null : a.id
                         )
                       }
-                      className="p-1 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-100 cursor-pointer"
+                      className="p-1 text-crm-g400 hover:text-crm-g700 rounded hover:bg-crm-g100 cursor-pointer"
                     >
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
 
                     {activeDropdownId === a.id && (
-                      <div className="absolute left-6 top-10 w-28 bg-white rounded-md shadow-lg border border-slate-200 py-1 z-30 text-right text-xs">
+                      <div className="absolute left-6 top-10 w-28 bg-white rounded-md shadow-lg border border-crm-g200 py-1 z-30 text-right text-xs">
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(a)}
-                          className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
+                          className="w-full px-3 py-1.5 hover:bg-crm-g50 flex items-center justify-between text-crm-g700 cursor-pointer"
                         >
                           <span>ویرایش</span>
-                          <Edit2 className="w-3 h-3 text-slate-400" />
+                          <Edit2 className="w-3 h-3 text-crm-g400" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteActivity(a.id)}
-                          className="w-full px-3 py-1.5 hover:bg-rose-50 flex items-center justify-between text-rose-600 cursor-pointer"
+                          className="w-full px-3 py-1.5 hover:bg-crm-danger-soft flex items-center justify-between text-crm-danger cursor-pointer"
                         >
                           <span>حذف</span>
-                          <Trash2 className="w-3 h-3 text-rose-400" />
+                          <Trash2 className="w-3 h-3 text-crm-danger" />
                         </button>
                       </div>
                     )}
@@ -431,12 +431,12 @@ export default function SettingsActivitiesView({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xs p-4 animate-in fade-in">
           <div className="bg-white w-full max-w-xl shadow-2xl rounded-none overflow-hidden flex flex-col text-right font-sans text-xs">
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-800">انواع فعالیت</h3>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-crm-g100">
+              <h3 className="text-sm font-bold text-crm-g800">انواع فعالیت</h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-crm-g400 hover:text-crm-g600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -446,7 +446,7 @@ export default function SettingsActivitiesView({
             <form onSubmit={handleSaveActivity} className="flex-1 flex flex-col">
               <div className="p-6 space-y-4">
                 {/* Icon Grid Picker matching Image 8 */}
-                <div className="border border-slate-200 p-3 bg-white">
+                <div className="border border-crm-g200 p-3 bg-white">
                   <div className="grid grid-cols-12 gap-1.5">
                     {AVAILABLE_ICONS.map((item) => {
                       const IconComp = item.icon;
@@ -459,8 +459,8 @@ export default function SettingsActivitiesView({
                           title={item.label}
                           className={`h-9 flex items-center justify-center rounded-none border transition-all cursor-pointer ${
                             isSelected
-                              ? 'border-[#009688] bg-teal-50 text-[#009688] ring-1 ring-[#009688]'
-                              : 'border-slate-200 hover:border-slate-300 text-slate-600 hover:bg-slate-50'
+                              ? 'border-[#E56B1E] bg-crm-brand-soft text-[#E56B1E] ring-1 ring-[#E56B1E]'
+                              : 'border-crm-g200 hover:border-crm-g300 text-crm-g600 hover:bg-crm-g50'
                           }`}
                         >
                           <IconComp className="w-4 h-4" />
@@ -472,7 +472,7 @@ export default function SettingsActivitiesView({
 
                 {/* Title */}
                 <div>
-                  <label className="block text-slate-700 text-xs mb-1.5">
+                  <label className="block text-crm-g700 text-xs mb-1.5">
                     عنوان
                   </label>
                   <input
@@ -482,14 +482,14 @@ export default function SettingsActivitiesView({
                       setFormData({ ...formData, title: e.target.value })
                     }
                     placeholder=""
-                    className="w-full px-3 py-2 border border-slate-300 rounded-none bg-white text-slate-800 text-xs focus:outline-none focus:border-[#009688]"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-none bg-white text-crm-g800 text-xs focus:outline-none focus:border-[#E56B1E]"
                     autoFocus
                   />
                 </div>
 
                 {/* Minutes */}
                 <div>
-                  <label className="block text-slate-700 text-xs mb-1.5">
+                  <label className="block text-crm-g700 text-xs mb-1.5">
                     حدودا چند دقیقه زمان می‌گیرد؟
                   </label>
                   <input
@@ -502,13 +502,13 @@ export default function SettingsActivitiesView({
                       })
                     }
                     placeholder=""
-                    className="w-full px-3 py-2 border border-slate-300 rounded-none bg-white text-slate-800 text-xs focus:outline-none focus:border-[#009688]"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-none bg-white text-crm-g800 text-xs focus:outline-none focus:border-[#E56B1E]"
                   />
                 </div>
 
                 {/* Checkbox */}
                 <div className="pt-2">
-                  <label className="flex items-center gap-3 cursor-pointer text-slate-700">
+                  <label className="flex items-center gap-3 cursor-pointer text-crm-g700">
                     <input
                       type="checkbox"
                       checked={formData.showInActivityForm}
@@ -518,7 +518,7 @@ export default function SettingsActivitiesView({
                           showInActivityForm: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 rounded-none accent-[#009688] cursor-pointer"
+                      className="w-4 h-4 rounded-none accent-[#E56B1E] cursor-pointer"
                     />
                     <span>در فرم برنامه ریزی فعالیت نمایش داده شود</span>
                   </label>

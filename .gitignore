@@ -11,3 +11,7 @@ coverage/
 .cache/
 temp_repo/
 sanatpish-crm-inquiry-fix.zip
+
+# Runtime CRM JSON store and backups (contain live configuration and secrets; never commit)
+data/crm-db.json
+data/backups/
