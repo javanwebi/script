@@ -3231,6 +3231,10 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
   const proforma = db.proformas.find((p) => p.id === id);
   if (!proforma) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
 
+  if (!['inquiry_new','proforma_draft','draft'].includes(proforma.status) || db.orders.some(o=>o.proformaId===proforma.id&&o.status!=='cancelled')) return res.status(409).json({ok:false,code:'PROFORMA_SEND_STATE_INVALID',error:'فقط پیش‌نویس بدون سفارش قابل ارسال است؛ برای اصلاح سند ارسال‌شده نسخه جدید بسازید.'});
+  if (!['IRR','TOMAN'].includes(proforma.currency)) return res.status(409).json({ok:false,code:'PROFORMA_CURRENCY_UNKNOWN',error:'واحد پول پیش‌فاکتور مشخص نیست.'});
+  if (proforma.source==='website_sanatpish'&&!proforma.externalInquiryId&&!proforma.externalId) return res.status(409).json({ok:false,code:'WEBSITE_INQUIRY_LINK_REQUIRED',error:'شناسه درخواست سایت ثبت نشده است.'});
+  const quotedContent=JSON.stringify([proforma.items,proforma.currency,proforma.payableAmount,proforma.contactId,proforma.notes,proforma.externalInquiryId]);
   if (proforma.items.length === 0) {
     return res.status(400).json({ ok: false, error: 'حداقل یک ردیف کالا برای ارسال پیش‌فاکتور لازم است.' });
   }
@@ -3246,7 +3250,7 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
   if(!sourceGate.ok)return res.status(409).json(sourceGate);
 
   let siteSubmission: { hadConflict: boolean; remoteData: any; submittedRevision: number } | null = null;
-  if (proforma.externalInquiryId || proforma.externalId) {
+  if (proforma.source==='website_sanatpish' && (proforma.externalInquiryId || proforma.externalId)) {
     try {
       siteSubmission = await submitInquiryResponse(id);
     } catch (err: any) {
@@ -3269,11 +3273,14 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
       : new Date(serverIssueTime + 24 * 60 * 60 * 1000).toISOString();
 
   let updated: ProformaRecord | null = null;
-  crmRepo.update((d) => {
+  await crmRepo.update((d) => {
     const idx = d.proformas.findIndex((p) => p.id === id);
     if (idx < 0) return;
+    const current=d.proformas[idx];
+    if(!['inquiry_new','proforma_draft','draft'].includes(current.status)||d.orders.some(o=>o.proformaId===id&&o.status!=='cancelled')||JSON.stringify([current.items,current.currency,current.payableAmount,current.contactId,current.notes,current.externalInquiryId])!==quotedContent)return;
     d.proformas[idx].status = 'proforma_sent';
     d.proformas[idx].priceValidityDate = exactValidityDeadline;
+    d.proformas[idx].validUntilJalali = formatJalaliDate(new Date(exactValidityDeadline));
     d.proformas[idx].validityDays = 1;
     d.proformas[idx].sentAt = formatPersianDateTime();
     d.proformas[idx].updatedAt = new Date().toISOString();
@@ -3301,7 +3308,7 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
     updated = d.proformas[idx];
   });
 
-  if (!updated) return res.status(500).json({ ok: false, error: 'خطا در به‌روزرسانی پیش‌فاکتور.' });
+  if (!updated) return res.status(409).json({ ok:false,code:'PROFORMA_CHANGED_DURING_SEND',error:'سند همزمان تغییر کرده است؛ پیش از ارسال مجدد وضعیت پاسخ ثبت‌شده سایت را بررسی کنید.' });
 
   upsertLinkedDealForProforma(updated, 'pricing', 'Pending');
   const websitePayload = buildWebsiteProformaPayload(updated);

@@ -123,7 +123,7 @@ before(async () => {
     db.proformas = [{
       id: 'proforma-owned', proformaSerial: 1, contactId: 'contact-owned', status: 'proforma_sent',
       source: 'manual', ownerUserId: salesUserId, validUntilJalali: '1405/10/30', buyer: { name: 'Owned customer' },
-      items: [], timeline: [], shareToken: 'private-share-capability', payableAmount: 100, currency: 'TOMAN',
+      items: [{id:'quote-fixture-line',sku:'TEST-QUOTE',title:'Test quote item',quantity:1,unit:'عدد',unitPrice:100,discountPercent:0,totalPrice:100}], timeline: [], shareToken: 'private-share-capability', payableAmount: 100, currency: 'TOMAN',
       issueDateJalali: '1405/10/27', validityDays: 3, subtotal: 100, additions: 0, discount: 0,
       taxEnabled: false, taxPercent: 0, taxAmount: 0, salesTermMode: 'cash', allowedPaymentMethods: ['cash'],
       notes: '', includeStampOnFinalInvoice: false, createdAt: '2026-12-17', updatedAt: '2026-12-17',
@@ -309,6 +309,18 @@ test('HTTP reads use canonical staff IDs, reject duplicate-name ambiguity, and a
   });
   assert.equal(issuedLink.response.status, 200);
   assert.ok(issuedLink.body.shareToken);
+  const oldDecision=crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.customerDecisionNote;
+  crmRepo.update(d=>{d.proformas.find(p=>p.id==='proforma-owned')!.priceValidityDate=new Date(Date.now()-1000).toISOString();});
+  const expiredPublic=await api(`/api/public/proformas/${encodeURIComponent(issuedLink.body.shareToken)}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:'approve',note:'must not mutate',selectedPaymentMethod:'cash'})});
+  assert.equal(expiredPublic.response.status,409);
+  assert.equal(expiredPublic.body.code,'PROFORMA_DECISION_CLOSED');
+  assert.equal(crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.customerDecisionNote,oldDecision);
+  crmRepo.update(d=>{d.proformas.find(p=>p.id==='proforma-owned')!.priceValidityDate=undefined;});
+  const invalidMethod=await api(`/api/public/proformas/${encodeURIComponent(issuedLink.body.shareToken)}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:'approve',selectedPaymentMethod:'credit',note:'must not mutate'})});
+  assert.equal(invalidMethod.response.status,409);
+  assert.equal(invalidMethod.body.code,'PAYMENT_METHOD_NOT_ALLOWED');
+  assert.equal(crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.status,'proforma_sent');
+  assert.equal(crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.customerDecisionNote,oldDecision);
 });
 
 test('HTTP child authorization rejects conflicting parent references even when one parent is in scope', async () => {
@@ -502,6 +514,10 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
   });
   assert.equal(duplicateOrder.response.status, 409);
+  const versionsBefore=crmRepo.read().proformaVersions.filter(v=>v.proformaId==='proforma-owned').length;
+  const blockedRevision=await api('/api/crm/proformas/proforma-owned/revision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'must not reopen paid quote'})});
+  assert.equal(blockedRevision.response.status,409);
+  assert.equal(crmRepo.read().proformaVersions.filter(v=>v.proformaId==='proforma-owned').length,versionsBefore);
 
   const missingOrderMethod = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),

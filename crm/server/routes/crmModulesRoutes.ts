@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { isProformaExpired } from '../salesLifecycle.ts';
+import { checkSepidarSale } from '../sepidarSalesGate.ts';
 import crypto from 'crypto';
 import {
   appendCustomerEventInDb,
@@ -1656,50 +1658,41 @@ export function createCrmModulesRouter(): Router {
   });
 
   // ==================== 12. PUBLIC TOKEN-GUARDED PROFORMA VIEW & ONLINE CUSTOMER APPROVAL ====================
-  router.post('/api/crm/proformas/:id/share-token', requireStaffAuth, (req, res) => {
+  router.post('/api/crm/proformas/:id/share-token', requireStaffAuth, async (req, res, next) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.id === req.params.id);
-    if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
-
-      let token = pf.shareToken;
-    const now = new Date().toISOString();
-    let shareTokenErr: string | null = null;
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === req.params.id)!;
-      if (!target.shareToken) {
-        target.shareToken = `pfshare_${crypto.randomBytes(18).toString('hex')}`;
+    if (!pf) return res.status(404).json({ ok:false,error:'پیش‌فاکتور یافت نشد.' });
+    if(!['proforma_draft','draft','proforma_sent'].includes(pf.status)) return res.status(409).json({ok:false,code:'PROFORMA_INVALID_TRANSITION',error:'فقط پیش‌نویس معتبر یا سند ارسال‌شده قابل اشتراک است.'});
+    const gate=await checkSepidarSale(db,{items:pf.items,resources:['prices']});
+    if(!gate.ok)return res.status(409).json(gate);
+    let token: string|undefined;
+    let violation: {code:string;error:string}|undefined;
+    const now = new Date();
+    try { await crmRepo.update(d=>{
+      const target=d.proformas.find(p=>p.id===pf.id);
+      if(!target||target.updatedAt!==pf.updatedAt||target.externalRevision!==pf.externalRevision){violation={code:'PROFORMA_CHANGED',error:'سند تغییر کرده است؛ دوباره بررسی کنید.'};return;}
+      if(!['proforma_draft','draft','proforma_sent'].includes(target.status)||d.orders.some(o=>o.proformaId===target.id&&o.status!=='cancelled')){violation={code:'PROFORMA_INVALID_TRANSITION',error:'سند در مرحله مجاز اشتراک نیست.'};return;}
+      if(!target.items.length||target.items.some(it=>!(Number(it.unitPrice)>0)||!(Number(it.quantity)>0))||!['IRR','TOMAN'].includes(target.currency)){violation={code:'PROFORMA_UNPRICED',error:'قیمت، تعداد و واحد پول همه اقلام باید معتبر باشند.'};return;}
+      if(target.status==='proforma_sent'&&isProformaExpired(target,now)){violation={code:'PROFORMA_EXPIRED',error:'اعتبار سند پایان یافته است؛ نسخه جدید لازم است.'};return;}
+      if(target.status!=='proforma_sent'){
+        const invalid=validateProformaStatusTransition(target.status as any,'proforma_sent');
+        if(invalid){violation={code:'PROFORMA_INVALID_TRANSITION',error:invalid};return;}
+        target.status='proforma_sent';
+        target.priceValidityDate=new Date(now.getTime()+24*60*60*1000).toISOString();
+        target.validUntilJalali=formatJalaliDate(new Date(target.priceValidityDate));
+        target.validityDays=1;
+        target.sentAt=formatPersianDateTime();
+        target.timeline.unshift({id:`ptl-${crypto.randomUUID()}`,action:'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',actor:ctx.user.fullName,timestamp:formatPersianDateTime()});
       }
-      token = target.shareToken;
-      target.sharedAt = now;
-      // Reissuing a link for an already-sent proforma is idempotent; do not
-      // reject the existing terminal-to-self status as an invalid transition.
-      // Only transition to proforma_sent if not already there; generating a share
-      // link for an already-sent proforma should not require a state transition.
-      if (target.status !== 'proforma_sent') {
-        const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_sent');
-        if (transitionErr) {
-          shareTokenErr = transitionErr;
-          return;
-        }
-        target.status = 'proforma_sent';
-        target.timeline.unshift({
-          id: `ptl-${crypto.randomUUID()}`,
-          action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
-          actor: ctx.user.fullName,
-          timestamp: formatPersianDateTime(),
-        });
-      }
-    });
-    if (shareTokenErr) {
-      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: shareTokenErr });
-    }
-
-    res.json({
-      ok: true,
-      shareToken: token,
-      sharePath: `/?proformaShare=${encodeURIComponent(token!)}`,
-    });
+      if(!target.shareToken)target.shareToken=`pfshare_${crypto.randomBytes(18).toString('hex')}`;
+      token=target.shareToken;
+      target.sharedAt=now.toISOString();
+      target.updatedAt=now.toISOString();
+    }); } catch(err){return next(err);}
+    if(violation)return res.status(409).json({ok:false,...violation});
+    if(!token)return res.status(409).json({ok:false,code:'PROFORMA_LINK_UNAVAILABLE'});
+    res.json({ok:true,shareToken:token,sharePath:`/?proformaShare=${encodeURIComponent(token)}`});
   });
 
   router.get('/api/public/proformas/:token', (req, res) => {
@@ -1709,9 +1702,10 @@ export function createCrmModulesRouter(): Router {
     }
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.shareToken === token);
-    if (!pf) {
+    if (!pf || ['draft','proforma_draft','inquiry_new'].includes(pf.status)) {
       return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد یا لینک منقضی شده است.' });
     }
+    res.set('Cache-Control','no-store');
     res.json({
       ok: true,
       data: {
@@ -1722,7 +1716,7 @@ export function createCrmModulesRouter(): Router {
     });
   });
 
-  router.post('/api/public/proformas/:token/decision', (req, res) => {
+  router.post('/api/public/proformas/:token/decision', async (req, res, next) => {
     const token = String(req.params.token || '').trim();
     const { decision, note, selectedPaymentMethod } = req.body || {};
     if (decision !== 'approve' && decision !== 'request_revision') {
@@ -1736,22 +1730,19 @@ export function createCrmModulesRouter(): Router {
 
     const now = new Date().toISOString();
     let updatedPf: any;
-    let decisionErr: string | null = null;
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === pf.id)!;
-      const cleanNote = note ? String(note).trim() : '';
-      target.customerDecisionNote = cleanNote;
-      target.customerDecidedAt = now;
-      if (selectedPaymentMethod && ['cash', 'credit', 'check'].includes(selectedPaymentMethod)) {
-        target.selectedPaymentMethod = selectedPaymentMethod;
-      }
-
-      const nextStatus = decision === 'approve' ? 'customer_approved' : 'revision_requested';
-      const transitionErr = validateProformaStatusTransition(target.status as any, nextStatus);
-      if (transitionErr) {
-        decisionErr = transitionErr;
-        return;
-      }
+    let decisionErr: {code:string;error:string}|undefined;
+    try { await crmRepo.update((d) => {
+      const target = d.proformas.find(p=>p.id===pf.id && p.shareToken===token);
+      if(!target){decisionErr={code:'PROFORMA_LINK_REVOKED',error:'لینک این نسخه دیگر معتبر نیست.'};return;}
+      if(target.status!=='proforma_sent'||isProformaExpired(target)){decisionErr={code:'PROFORMA_DECISION_CLOSED',error:'این نسخه دیگر قابل تأیید یا درخواست اصلاح نیست.'};return;}
+      const nextStatus=decision==='approve'?'customer_approved':'revision_requested';
+      const transitionErr=validateProformaStatusTransition(target.status as any,nextStatus);
+      if(transitionErr){decisionErr={code:'PROFORMA_INVALID_TRANSITION',error:transitionErr};return;}
+      if(selectedPaymentMethod!==undefined && (!['cash','credit','check'].includes(selectedPaymentMethod)|| (selectedPaymentMethod!=='cash' && !d.contacts.find(c=>c.id===target.contactId)?.paymentProfile?.allowedMethods?.includes(selectedPaymentMethod)))){decisionErr={code:'PAYMENT_METHOD_NOT_ALLOWED',error:'روش پرداخت انتخاب‌شده برای این مشتری مجاز نیست.'};return;}
+      const cleanNote = note ? String(note).trim().slice(0,2000) : '';
+      target.customerDecisionNote=cleanNote;
+      target.customerDecidedAt=now;
+      if(decision==='approve'&&selectedPaymentMethod)target.selectedPaymentMethod=selectedPaymentMethod;
       if (decision === 'approve') {
         target.status = 'customer_approved';
         target.approvedAt = formatPersianDateTime();
@@ -1804,10 +1795,8 @@ export function createCrmModulesRouter(): Router {
         isRead: false,
         createdAt: now,
       });
-    });
-    if (decisionErr) {
-      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: decisionErr });
-    }
+    }); } catch(err) { return next(err); }
+    if(decisionErr) return res.status(409).json({ok:false,...decisionErr});
 
     res.json({ ok: true, data: updatedPf });
   });

@@ -1225,6 +1225,8 @@ export default function App() {
                 if (pf) {
                   return (
                     <ProformaDossierPage
+                      key={pf.id}
+                      effectiveAuth={session.effective}
                       proforma={pf}
                       bootstrap={bootstrap}
                       isPinned={isRecordPinned('proforma', pf.id)}

@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import {
   CrmBootstrapData,
+  EffectiveAuthInfo,
+  PaymentMethodType,
   DossierAttachment,
   DossierEntityType,
   ProformaItem,
@@ -31,8 +33,11 @@ import {
   UnifiedTimelineFeed,
 } from './DossierSharedBlocks';
 
+import { PROFORMA_LABELS as STATUS_LABELS, resolveQuoteInquiry, quoteWorkspace } from '../../../shared/proformaWorkspace';
+
 interface ProformaDossierPageProps {
   proforma: ProformaItem;
+  effectiveAuth: EffectiveAuthInfo;
   bootstrap: CrmBootstrapData;
   isPinned: boolean;
   onTogglePin: () => void;
@@ -42,23 +47,9 @@ interface ProformaDossierPageProps {
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  inquiry_new: 'استعلام جدید',
-  proforma_draft: 'پیش‌نویس پیش‌فاکتور',
-  proforma_sent: 'ارسال‌شده برای مشتری',
-  draft: 'پیش‌نویس',
-  sent: 'ارسال‌شده برای مشتری',
-  customer_approved: 'تاییدشده توسط مشتری',
-  revision_requested: 'نیازمند اصلاح',
-  cart_ready: 'آماده پرداخت در سبد',
-  payment_completed: 'پرداخت تکمیل‌شده',
-  final_invoice_issued: 'فاکتور نهایی صادر شده',
-  rejected: 'ردشده',
-  expired: 'منقضی‌شده',
-};
-
 export default function ProformaDossierPage({
   proforma,
+  effectiveAuth,
   bootstrap,
   isPinned,
   onTogglePin,
@@ -71,13 +62,18 @@ export default function ProformaDossierPage({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [showRevisionForm, setShowRevisionForm] = useState(false);
   const [revisionReason, setRevisionReason] = useState('');
+  const [workspace,setWorkspace]=useState<'overview'|'items'|'customer'|'delivery'|'revision'|'history'>('overview');
+  const [paymentMethod,setPaymentMethod]=useState<PaymentMethodType | ''>(proforma.selectedPaymentMethod || '');
+  const [shareUrl,setShareUrl]=useState('');
+  const canEdit=effectiveAuth.isSuperAdmin||Boolean(effectiveAuth.permissions.proformas?.includes('edit'));
+  const canOrder=effectiveAuth.isSuperAdmin||Boolean(effectiveAuth.permissions.orders?.includes('create'));
+  const canReorder=effectiveAuth.isSuperAdmin||Boolean(effectiveAuth.permissions.settings?.includes('edit'));
 
   const linkedContact = useMemo(
     () =>
       bootstrap.contacts.find(
         (c) =>
-          (proforma.contactId && c.id === proforma.contactId) ||
-          (proforma.buyer?.mobile && c.mobile === proforma.buyer.mobile)
+          Boolean(proforma.contactId && c.id === proforma.contactId)
       ) || null,
     [bootstrap.contacts, proforma]
   );
@@ -89,10 +85,15 @@ export default function ProformaDossierPage({
 
   const linkedOrder = useMemo(() => {
     if (!proforma.contactId) return null;
-    const matches = (bootstrap.orders || []).filter((order: any) => order.proformaId === proforma.id && order.contactId === proforma.contactId);
+    const matches = (bootstrap.orders || []).filter((order: any) => order.proformaId === proforma.id && order.contactId === proforma.contactId && order.status!=='cancelled');
     return matches.length === 1 ? matches[0] : null;
   }, [bootstrap.orders, proforma.id, proforma.contactId]);
 
+  const relatedInquiry=resolveQuoteInquiry(proforma,bootstrap.inquiries || []);
+  const anyOrder=Boolean((bootstrap.orders||[]).some(o=>o.proformaId===proforma.id&&o.status!=='cancelled'));
+  const flow=quoteWorkspace(proforma,anyOrder);
+  const paymentOptions:PaymentMethodType[]=['cash',...(['credit','check'] as const).filter(m=>linkedContact?.paymentProfile?.allowedMethods?.includes(m))];
+  const paymentLocked=proforma.status==='payment_completed'&&Boolean(proforma.selectedPaymentMethod);
   const pfNotes = useMemo(
     () =>
       (bootstrap.dossierNotes || []).filter(
@@ -133,7 +134,7 @@ export default function ProformaDossierPage({
         id: `ver-${v.id}`,
         category: 'document',
         title: `نسخه اصلاحی v${toPersianDigits(v.versionNumber)} ثبت شد`,
-        details: v.reason || `مبلغ: ${formatCurrency(v.payableAmount, v.currency)}`,
+        details: v.changeReason || v.reason || `مبلغ: ${formatCurrency(v.payableAmount, v.currency)}`,
         actor: v.createdBy || 'فروش',
         timestamp: new Date(v.createdAt).toLocaleString('fa-IR'),
         sortKey: v.createdAt,
@@ -168,6 +169,7 @@ export default function ProformaDossierPage({
   }, [proforma, versions, pfNotes, pfAttachments]);
 
   const handleConvertCurrency = async () => {
+    if(!canEdit||!flow.draft||anyOrder||!['IRR','TOMAN'].includes(proforma.currency))return;
     setBusyAction('currency');
     try {
       const target = proforma.currency === 'TOMAN' ? 'IRR' : 'TOMAN';
@@ -183,7 +185,7 @@ export default function ProformaDossierPage({
 
   const handleCreateRevision = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!revisionReason.trim()) return;
+    if (!revisionReason.trim()||!canEdit||!flow.canRevise) return;
     setBusyAction('revision');
     try {
       await crmApi.createProformaRevision(proforma.id, revisionReason.trim());
@@ -199,9 +201,10 @@ export default function ProformaDossierPage({
   };
 
   const handleConvertToOrder = async () => {
+    if(!canOrder||!flow.canConvert||!paymentMethod||!paymentOptions.includes(paymentMethod)){onShowToast('وضعیت پیش‌فاکتور، دسترسی و روش پرداخت را بررسی کنید.','error');return;}
     setBusyAction('order');
     try {
-      const res = await crmApi.createOrderFromProforma(proforma.id, {});
+      const res = await crmApi.createOrderFromProforma(proforma.id, {paymentMethod});
       await onRefresh();
       onShowToast(`سفارش ${res.data.orderNumber} از پیش‌فاکتور ایجاد شد.`);
       onOpenDossier('order', res.data.id);
@@ -230,17 +233,24 @@ export default function ProformaDossierPage({
     }
   };
 
+  const handleSendWebsite=async()=>{
+    if(!canEdit||!flow.draft||proforma.source!=='website_sanatpish'||!proforma.externalInquiryId)return;
+    setBusyAction('send');
+    try{await crmApi.sendProformaToCustomer(proforma.id);await onRefresh();onShowToast('پاسخ پیش‌فاکتور در سایت ثبت شد.');}catch(err:any){onShowToast(err?.message||'ارسال به سایت ناموفق بود','error');}finally{setBusyAction(null);}
+  };
   const handleCopyPublicShareLink = async () => {
+    if(!canEdit||!flow.canShare)return;
     setBusyAction('share');
     try {
       const res = await crmApi.generateProformaShareLink(proforma.id);
-      const token = res.shareToken || res.data?.shareToken || '';
-      const publicUrl = `${window.location.origin}/?proformaShare=${token}`;
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(publicUrl);
-      }
+      const path=res.sharePath;
+      if(!path||!res.shareToken)throw new Error('لینک معتبر دریافت نشد.');
+      const publicUrl=new URL(path,window.location.origin);
+      if(publicUrl.origin!==window.location.origin)throw new Error('نشانی اشتراک نامعتبر است.');
+      setShareUrl(publicUrl.toString());
       await onRefresh();
-      onShowToast('لینک اختصاصی مشاهده و تایید آنلاین پیش‌فاکتور کپی شد (بدون نیاز به لاگین مشتری).');
+      try { await navigator.clipboard.writeText(publicUrl.toString()); onShowToast('لینک کپی شد؛ برای مشتری ارسال کنید.'); }
+      catch { onShowToast('لینک آماده است؛ آن را از کادر لینک کپی کنید.'); }
     } catch (err: any) {
       onShowToast(err?.message || 'خطا در ایجاد لینک اشتراک‌گذاری', 'error');
     } finally {
@@ -257,81 +267,25 @@ export default function ProformaDossierPage({
         isPinned={isPinned}
         onTogglePin={onTogglePin}
         onBack={onBack}
-        actions={
-          <>
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => void handleCopyPublicShareLink()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-brand-line bg-crm-brand-soft text-crm-brand-hover hover:bg-crm-brand-soft text-xs font-bold cursor-pointer whitespace-nowrap"
-            >
-              {busyAction === 'share' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E56B1E]" />
-              ) : (
-                <ExternalLink className="w-3.5 h-3.5 text-[#E56B1E]" />
-              )}
-              <span>کپی لینک تایید آنلاین مشتری</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowOfficialPrint(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-g200 bg-white text-crm-g700 hover:bg-crm-g50 text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
-              <Printer className="w-3.5 h-3.5 text-[#2E2F33]" />
-              <span>سند رسمی قطعه سرام</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => void handleConvertCurrency()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-g200 bg-white text-crm-g700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>تبدیل به {proforma.currency === 'TOMAN' ? 'ریال' : 'تومان'}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => void handleDuplicateProforma()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-g200 bg-white text-crm-g700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
-              {busyAction === 'reorder' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Repeat className="w-3.5 h-3.5" />}
-              <span>تکرار پیش‌فاکتور</span>
-            </button>
-
-            {linkedOrder ? (
-              <button
-                type="button"
-                onClick={() => onOpenDossier('order', linkedOrder.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#2E2F33] text-white text-xs font-semibold hover:bg-[#263659] cursor-pointer whitespace-nowrap"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-crm-brand-line" />
-                <span>مشاهده سفارش {linkedOrder.orderNumber}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void handleConvertToOrder()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                {busyAction === 'order' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-                <span>تبدیل به سفارش</span>
-              </button>
-            )}
-          </>
-        }
+        actions={<button type="button" onClick={()=>setShowOfficialPrint(true)} className="min-h-10 inline-flex items-center gap-2 px-3 rounded-lg border bg-white text-crm-g700 font-semibold text-xs"><Printer className="w-4 h-4"/>پیش‌نمایش سند CRM</button>}
       />
 
-      <div className="flex-1 overflow-y-auto p-4 md:p-6">
-        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* RIGHT RAIL */}
-          <aside className="lg:col-span-4 space-y-4">
-            {/* Financial Breakdown Card */}
-            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
+      <nav aria-label="بخش‌های پیش‌فاکتور" className="shrink-0 bg-white border-b px-3 py-2 md:px-6"><div className="max-w-[1440px] mx-auto grid grid-cols-3 lg:flex lg:flex-wrap gap-1">
+        {([{id:'overview',label:'خلاصه و مسیر فروش'},{id:'items',label:'اقلام و قیمت‌ها'},{id:'customer',label:'خریدار و درخواست'},{id:'delivery',label:'ارسال و تأیید مشتری'},{id:'revision',label:'نسخه‌ها و اصلاح'},{id:'history',label:'پیوست و تاریخچه'}] as const).map(tab=><button type="button" key={tab.id} aria-current={workspace===tab.id?'page':undefined} onClick={()=>setWorkspace(tab.id)} className={`min-h-11 rounded-lg px-3 text-xs md:text-sm font-semibold ${workspace===tab.id?'bg-crm-brand-soft text-[#A74813]':'text-crm-g600 hover:bg-crm-g50'}`}>{tab.label}</button>)}
+      </div></nav>
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 md:p-5"><div className="max-w-[1440px] mx-auto space-y-4">
+        {workspace==='overview'&&<section className="grid gap-4 lg:grid-cols-[1.5fr_1fr] items-start">
+          <div className="bg-white rounded-xl border p-4 md:p-5 space-y-4">
+            <div className="flex flex-wrap gap-2 items-center"><span className="bg-crm-brand-soft text-[#A74813] rounded-full px-3 py-1 text-xs font-bold">{STATUS_LABELS[proforma.status]||'وضعیت نامشخص'}</span><span className="rounded-full bg-crm-g50 px-3 py-1 text-xs">{proforma.source==='website_sanatpish'?'درخواست سایت':'ثبت داخلی CRM'}</span></div>
+            <h2 className="font-bold text-base">{flow.next}</h2><p className="text-sm text-crm-g600">واحد مسئول: {flow.owner} {proforma.assignedExpert?' · '+proforma.assignedExpert:''}</p>
+            {flow.exactExpired&&proforma.status!=='payment_completed'&&<p className="text-sm text-crm-warning">مهلت اعتبار ثبت‌شده پایان یافته است.</p>}
+            {proforma.customerDecisionNote&&<p className="rounded-lg border p-3 text-sm whitespace-pre-wrap">نظر مشتری: {proforma.customerDecisionNote}</p>}
+            {linkedOrder?<button type="button" onClick={()=>onOpenDossier('order',linkedOrder.id)} className="min-h-11 rounded-lg bg-[#E56B1E] text-white px-4 font-semibold text-sm">مشاهده سفارش {linkedOrder.orderNumber}</button>:anyOrder?<p className="text-sm text-crm-warning">سفارش مرتبط وجود دارد؛ پیوند مشتری و سند را بررسی کنید.</p>:flow.canConvert&&canOrder?<button type="button" onClick={()=>setWorkspace('delivery')} className="min-h-11 rounded-lg bg-[#E56B1E] text-white px-4 font-semibold text-sm">ادامه ثبت سفارش</button>:<button type="button" onClick={()=>setWorkspace(proforma.status==='revision_requested'||flow.exactExpired?'revision':'delivery')} className="min-h-11 rounded-lg border px-4 font-semibold text-sm">بررسی مرحله بعد</button>}
+            <div className="grid grid-cols-2 gap-2 border-t pt-3">
+              {([{id:'items',label:'اقلام',count:proforma.items.length},{id:'revision',label:'نسخه‌های قابل مشاهده',count:versions.length},{id:'history',label:'پیوست‌ها',count:pfAttachments.length}] as const).map(tab=><button type="button" key={tab.id} onClick={()=>setWorkspace(tab.id)} className="rounded-lg border p-3 text-right hover:border-[#E56B1E]"><span className="text-xs text-crm-g600">{tab.label}</span><b className="block text-lg mt-1">{toPersianDigits(tab.count)}</b></button>)}
+            </div>
+          </div>
+          <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-crm-g400" />
@@ -397,99 +351,13 @@ export default function ProformaDossierPage({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-crm-g500">مهر روی پیش‌فاکتور</span>
-                  <span className="font-medium text-crm-g600">بدون مهر (طبق الگوی رسمی قطعه سرام)</span>
+                  <span className="font-medium text-crm-g600">بدون مهر</span>
                 </div>
               </div>
 
-              {/* Create Revision Control */}
-              <div className="pt-2 border-t border-crm-g100">
-                <button
-                  type="button"
-                  onClick={() => setShowRevisionForm((v) => !v)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-crm-g200 text-xs font-semibold text-crm-g700 hover:bg-crm-g50 cursor-pointer"
-                >
-                  <GitBranch className="w-3.5 h-3.5 text-[#E56B1E]" />
-                  <span>ثبت نسخه اصلاحی (Revision)</span>
-                </button>
-                {showRevisionForm && (
-                  <form onSubmit={handleCreateRevision} className="mt-2.5 p-2.5 bg-crm-g50 border border-crm-g200 rounded space-y-2">
-                    <input
-                      type="text"
-                      value={revisionReason}
-                      onChange={(e) => setRevisionReason(e.target.value)}
-                      placeholder="علت صدور نسخه اصلاحی (مثلاً تغییر تعداد یا تخفیف)..."
-                      className="w-full text-xs bg-white border border-crm-g200 rounded px-2.5 py-1.5"
-                      required
-                    />
-                    <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setShowRevisionForm(false)} className="text-xs text-crm-g500 cursor-pointer">
-                        انصراف
-                      </button>
-                      <button type="submit" disabled={busyAction === 'revision'} className="px-3 py-1 rounded bg-[#2E2F33] text-white text-xs font-semibold cursor-pointer">
-                        ذخیره نسخه
-                      </button>
-                    </div>
-                  </form>
-                )}
               </div>
-            </div>
-
-            {/* Buyer & Linked Customer Card */}
-            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
-                  <User className="w-4 h-4 text-crm-g400" />
-                  مشخصات خریدار
-                </span>
-                {linkedContact && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenDossier('contact', linkedContact.id)}
-                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>پرونده کامل مشتری</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-              <div className="text-sm font-bold text-crm-g900">{proforma.buyer?.name}</div>
-              {proforma.buyer?.companyName && (
-                <div className="text-xs text-crm-g500">{proforma.buyer.companyName}</div>
-              )}
-              <QuickCommRow
-                mobile={proforma.buyer?.mobile || proforma.buyer?.phone || linkedContact?.mobile}
-                recipientName={proforma.buyer?.name || 'خریدار'}
-                contactId={linkedContact?.id}
-                onQuickSmsSent={onRefresh}
-                onShowToast={onShowToast}
-              />
-            </div>
-
-            {/* Version History Card */}
-            {versions.length > 0 && (
-              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-2.5">
-                <h3 className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
-                  <GitBranch className="w-4 h-4 text-crm-g400" />
-                  <span>تاریخچه نسخه‌های پیش‌فاکتور ({toPersianDigits(versions.length)})</span>
-                </h3>
-                <div className="divide-y divide-crm-g100 text-xs">
-                  {versions.map((v: any) => (
-                    <div key={v.id} className="py-2">
-                      <div className="flex justify-between font-semibold text-crm-g800">
-                        <span>نسخه v{toPersianDigits(v.versionNumber)}</span>
-                        <span className="tabular-nums">{formatCurrency(v.payableAmount, v.currency)}</span>
-                      </div>
-                      <div className="text-[11px] text-crm-g500 mt-0.5">{v.reason}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </aside>
-
-          {/* LEFT MAIN WORKSPACE */}
-          <main className="lg:col-span-8 space-y-5">
-            {/* Proforma Items Table */}
+        </section>}
+        {workspace==='items'&&(
             <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
               <div className="px-4 py-3 border-b border-crm-g100 flex items-center justify-between">
                 <h3 className="text-xs font-bold text-crm-g800">
@@ -497,7 +365,7 @@ export default function ProformaDossierPage({
                 </h3>
                 <span className="text-[11px] text-crm-g500">واحد: {currencyLabel}</span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="md:hidden divide-y">{proforma.items.map((item,idx)=><div key={item.id||idx} className="p-3 space-y-2"><b className="text-sm">{item.title}</b><p className="text-xs text-crm-g500">{item.sku}</p><div className="grid grid-cols-2 gap-2 text-xs"><span>تعداد: {toPersianDigits(item.quantity)} {item.unit}</span><span>تخفیف: {toPersianDigits(item.discountPercent||0)}٪</span><span>فی: {formatCurrency(item.unitPrice,proforma.currency)}</span><b>جمع: {formatCurrency(item.totalPrice,proforma.currency)}</b></div></div>)}</div><div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-xs text-right">
                   <thead className="bg-crm-g50 text-crm-g500 border-b border-crm-g200">
                     <tr>
@@ -542,7 +410,115 @@ export default function ProformaDossierPage({
               )}
             </div>
 
-            <DossierInlineComposer
+            )}
+        {workspace==='customer'&&<section className="grid gap-4 lg:grid-cols-2">{/* Buyer & Linked Customer Card */}
+            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
+                  <User className="w-4 h-4 text-crm-g400" />
+                  مشخصات خریدار
+                </span>
+                {linkedContact && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenDossier('contact', linkedContact.id)}
+                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>پرونده کامل مشتری</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <div className="text-sm font-bold text-crm-g900">{proforma.buyer?.name}</div>
+              {proforma.buyer?.companyName && (
+                <div className="text-xs text-crm-g500">{proforma.buyer.companyName}</div>
+              )}
+              <QuickCommRow
+                mobile={proforma.buyer?.mobile || proforma.buyer?.phone || linkedContact?.mobile}
+                recipientName={proforma.buyer?.name || 'خریدار'}
+                contactId={linkedContact?.id}
+                onQuickSmsSent={onRefresh}
+                onShowToast={onShowToast}
+              />
+            </div>
+
+            
+          <div className="bg-white border rounded-xl p-4 space-y-3"><h2 className="font-bold text-sm">درخواست مرجع و منشأ فروش</h2><p className="text-sm">{proforma.source==='website_sanatpish'?'سایت صنعت پیش':'ثبت داخلی CRM؛ کانال دقیق فقط از درخواست مرتبط مشخص می‌شود'}</p>
+          {relatedInquiry?<><p className="text-sm">شماره درخواست: {relatedInquiry.code||relatedInquiry.id}</p><p className="text-xs text-crm-g600">کانال: {({website_sanatpish:'سایت',in_person:'حضوری',phone:'تلفنی',whatsapp:'واتساپ',forza:'فورزا'} as Record<string,string>)[relatedInquiry.channel||'']||'سایر / نامشخص'}</p></>:<p className="text-xs text-crm-g500">درخواست یکتای مرتبط در داده‌های قابل مشاهده یافت نشد؛ اتصال حدسی انجام نمی‌شود.</p>}
+          {proforma.externalInquiryId&&<p className="text-xs break-all">شناسه درخواست سایت: {proforma.externalInquiryId}</p>}
+          {!linkedContact&&<p className="text-xs text-crm-warning">پرونده مشتری با شناسه پایدار یافت نشد؛ شماره تماس به‌تنهایی ملاک اتصال نیست.</p>}
+          </div></section>}
+        {workspace==='delivery'&&<section className="grid gap-4 lg:grid-cols-2 items-start">
+          <div className="bg-white border rounded-xl p-4 md:p-5 space-y-4"><h2 className="font-bold text-base">ارسال و پاسخ مشتری</h2>
+            <p className="text-sm text-crm-g600">وضعیت: {STATUS_LABELS[proforma.status]||'نامشخص'}</p>
+            {proforma.source==='website_sanatpish'&&proforma.externalInquiryId&&canEdit&&flow.draft&&<button type="button" disabled={busyAction!==null} onClick={()=>void handleSendWebsite()} className="min-h-11 w-full rounded-lg bg-[#E56B1E] text-white font-semibold text-sm">ارسال پاسخ به درخواست سایت</button>}
+            {canEdit&&flow.canShare&&<button type="button" disabled={busyAction!==null} onClick={()=>void handleCopyPublicShareLink()} className="min-h-11 w-full rounded-lg border border-crm-brand-line text-[#A74813] font-semibold text-sm">ایجاد یا کپی لینک مشاهده مشتری</button>}
+            {shareUrl&&<label className="block text-xs">لینک اختصاصی<input dir="ltr" readOnly value={shareUrl} onFocus={e=>e.currentTarget.select()} className="w-full min-h-11 mt-1 rounded border px-2 text-xs"/></label>}
+            {proforma.customerDecidedAt&&<p className="text-xs text-crm-g600">آخرین پاسخ: {formatExactPersianDateTime(proforma.customerDecidedAt)}</p>}
+            {proforma.customerDecisionNote&&<p className="text-sm whitespace-pre-wrap">نظر مشتری: {proforma.customerDecisionNote}</p>}
+            <p className="text-xs text-crm-g500">ایجاد لینک به معنی مشاهده یا دریافت پیام توسط مشتری نیست.</p>
+          </div>
+          <div className="bg-white border rounded-xl p-4 md:p-5 space-y-4"><h2 className="font-bold text-base">تبدیل به سفارش</h2>
+            {linkedOrder?<button type="button" onClick={()=>onOpenDossier('order',linkedOrder.id)} className="min-h-11 w-full rounded-lg bg-[#E56B1E] text-white font-semibold text-sm">باز کردن سفارش مرتبط</button>:flow.canConvert&&canOrder?<><label className="block text-sm">روش پرداخت واقعی<select value={paymentMethod} disabled={paymentLocked} onChange={e=>setPaymentMethod(e.target.value as PaymentMethodType|'')} className="mt-1 w-full min-h-11 border rounded-lg bg-white px-3"><option value="">انتخاب روش پرداخت</option>{paymentOptions.map(m=><option key={m} value={m}>{({cash:'نقدی',credit:'اعتباری',check:'چک'})[m]}</option>)}</select></label><p className="text-xs text-crm-g500">انتخاب روش پرداخت به معنی تأیید مالی یا رزرو اعتبار نیست.</p><button disabled={busyAction!==null||!paymentMethod||!paymentOptions.includes(paymentMethod)} type="button" onClick={()=>void handleConvertToOrder()} className="min-h-11 w-full rounded-lg bg-[#E56B1E] text-white font-semibold text-sm disabled:opacity-40">ثبت سفارش از پیش‌فاکتور</button></>:<p className="text-sm text-crm-g500">تبدیل به سفارش فقط پس از تأیید معتبر مشتری و با مجوز ثبت سفارش امکان‌پذیر است.</p>}
+          </div>
+        </section>}
+        {workspace==='revision'&&<section className="grid gap-4 lg:grid-cols-2"><div className="bg-white border rounded-xl p-4 space-y-3"><h2 className="font-bold text-sm">اصلاح و عملیات سند</h2>
+          {canEdit&&flow.canRevise?(
+              <div className="pt-2 border-t border-crm-g100">
+                <button
+                  type="button"
+                  onClick={() => setShowRevisionForm((v) => !v)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-crm-g200 text-xs font-semibold text-crm-g700 hover:bg-crm-g50 cursor-pointer"
+                >
+                  <GitBranch className="w-3.5 h-3.5 text-[#E56B1E]" />
+                  <span>ثبت نسخه اصلاحی</span>
+                </button>
+                {showRevisionForm && (
+                  <form onSubmit={handleCreateRevision} className="mt-2.5 p-2.5 bg-crm-g50 border border-crm-g200 rounded space-y-2">
+                    <input
+                      type="text"
+                      value={revisionReason}
+                      onChange={(e) => setRevisionReason(e.target.value)}
+                      placeholder="علت صدور نسخه اصلاحی (مثلاً تغییر تعداد یا تخفیف)..."
+                      className="w-full text-xs bg-white border border-crm-g200 rounded px-2.5 py-1.5"
+                      required
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setShowRevisionForm(false)} className="text-xs text-crm-g500 cursor-pointer">
+                        انصراف
+                      </button>
+                      <button type="submit" disabled={busyAction === 'revision'} className="px-3 py-1 rounded bg-[#2E2F33] text-white text-xs font-semibold cursor-pointer">
+                        ذخیره نسخه
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            ):<p className="text-xs text-crm-g500">اصلاح در وضعیت فعلی یا با سطح دسترسی شما مجاز نیست.</p>}
+          {canEdit&&flow.draft&&!anyOrder&&['IRR','TOMAN'].includes(proforma.currency)&&<button type="button" disabled={busyAction!==null} onClick={()=>void handleConvertCurrency()} className="min-h-11 w-full rounded-lg border text-sm">تبدیل واحد به {proforma.currency==='TOMAN'?'ریال':'تومان'}</button>}
+          {canReorder&&<button type="button" disabled={busyAction!==null} onClick={()=>void handleDuplicateProforma()} className="min-h-11 w-full rounded-lg border text-sm">ساخت پیش‌فاکتور جدید از این سند</button>}
+        </div><div className="space-y-3">{/* Version History Card */}
+            {versions.length > 0 && (
+              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-2.5">
+                <h3 className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
+                  <GitBranch className="w-4 h-4 text-crm-g400" />
+                  <span>تاریخچه نسخه‌های پیش‌فاکتور ({toPersianDigits(versions.length)})</span>
+                </h3>
+                <div className="divide-y divide-crm-g100 text-xs">
+                  {versions.map((v: any) => (
+                    <div key={v.id} className="py-2">
+                      <div className="flex justify-between font-semibold text-crm-g800">
+                        <span>نسخه v{toPersianDigits(v.versionNumber)}</span>
+                        <span className="tabular-nums">{formatCurrency(v.payableAmount, v.currency)}</span>
+                      </div>
+                      <div className="text-[11px] text-crm-g500 mt-0.5">{v.changeReason || v.reason || 'علت ثبت نشده'}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div></section>}
+        {workspace==='history'&&<section className="space-y-4"><DossierInlineComposer
               entityType="proforma"
               entityId={proforma.id}
               contactId={linkedContact?.id}
@@ -553,7 +529,8 @@ export default function ProformaDossierPage({
               onShowToast={onShowToast}
             />
 
-            <UnifiedTimelineFeed
+            
+<UnifiedTimelineFeed
               items={unifiedFeed}
               pinnedNotes={pfNotes.filter((n) => n.isPinned)}
               onTogglePinNote={async (note) => {
@@ -576,9 +553,8 @@ export default function ProformaDossierPage({
                 await onRefresh();
               }}
             />
-          </main>
-        </div>
-      </div>
+          </section>}
+      </div></div>
 
       {/* Official Qateh Seram Proforma Print/Preview Overlay */}
       {showOfficialPrint && (
@@ -586,7 +562,7 @@ export default function ProformaDossierPage({
           <div className="bg-white rounded-lg shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
             <div className="bg-[#2E2F33] text-white px-5 py-3 flex items-center justify-between">
               <span className="text-sm font-bold">
-                پیش‌نمایش رسمی پیش‌فاکتور قطعه سرام #{toPersianDigits(proforma.proformaSerial)}
+                پیش‌نمایش پیش‌فاکتور CRM #{toPersianDigits(proforma.proformaSerial)}
               </span>
               <button
                 type="button"
