@@ -43,7 +43,7 @@ const quote={external_document_id:'1001',document_number:'1001',document_date:no
 const browser=await chromium.launch({headless:true});
 try {
   for(const [label,viewport] of [['desktop',{width:1440,height:960}],['mobile',{width:412,height:915}]]) {
-    const context=await browser.newContext({viewport,deviceScaleFactor:1});
+    const context=await browser.newContext({viewport,deviceScaleFactor:1,colorScheme:label==='mobile'?'dark':'light'});
     const page=await context.newPage();
     const errors=[];const queueRequests=[];let omitIntegrationConfig=false;
     page.on('pageerror',e=>{errors.push(e.message);console.error('CRM browser error:',e.stack||e.message);});
@@ -79,14 +79,29 @@ try {
     await page.goto(base+'/',{waitUntil:'domcontentloaded'});
     await page.locator('.crm-daily-inbox').waitFor({timeout:30000});
     await page.waitForFunction(()=>document.querySelectorAll('.crm-inbox-row-count').length>=7&&Array.from(document.querySelectorAll('.crm-inbox-row-count')).every(e=>e.textContent.trim()!=='…'));
-    const shell=await page.locator('.crm-app-shell').evaluate(el=>getComputedStyle(el).backgroundColor);
-    const panel=await page.locator('.crm-inbox-panel').first().evaluate(el=>getComputedStyle(el).backgroundColor);
-    assert.equal(shell,'rgb(38, 41, 45)');
-    assert.equal(panel,'rgb(48, 52, 57)');
+    // The owner's light-only UI must remain white even with a dark OS preference.
+    const white='rgb(255, 255, 255)';
+    async function assertWhiteSurface(selector) {
+      const surface=page.locator(selector).first();
+      await surface.waitFor({state:'attached'});
+      assert.equal(await surface.evaluate(el=>getComputedStyle(el).backgroundColor),white,label+' '+selector+' white background');
+    }
+    for(const selector of ['body','.crm-app-shell','.crm-inbox-panel','.crm-topbar','.crm-nav-rail','.crm-mobile-nav']) {
+      // The alternate navigation may not be mounted at this breakpoint.
+      if(selector==='.crm-nav-rail'||selector==='.crm-mobile-nav'){
+        if(await page.locator(selector).count()===0)continue;
+      }
+      await assertWhiteSurface(selector);
+    }
+    assert.equal(await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),'light');
+    assert.equal(await page.locator('.crm-app-shell').evaluate(el=>getComputedStyle(el).color),'rgb(36, 38, 41)');
+    assert.equal(await page.locator('html').evaluate(el=>getComputedStyle(el).getPropertyValue('--crm-brand').trim().toUpperCase()),'#E56B1E');
     await page.screenshot({path:resolve(out,label+'-workspace.png')});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'workspace must fit viewport');
     await page.locator('.crm-inbox-row').filter({hasText:'ارسال به پنل مشتری'}).click();
     await page.locator('.crm-document-queue-row').first().waitFor({timeout:20000});
+    await assertWhiteSurface('.crm-document-queue');
+    await assertWhiteSurface('.crm-queue-metrics');
     assert.ok(queueRequests.includes('ready_to_send'),'today queue link must use exact ready filter');
     await page.getByText('درخواست سایت · WEB-123',{exact:true}).first().waitFor();
     await page.getByRole('button',{name:'مشاهده ریز اقلام سند'}).click();
@@ -113,6 +128,7 @@ try {
       await page.evaluate((id)=>{window.location.hash='#crm/'+id;},route);
       await page.waitForFunction((expected)=>document.querySelector('.crm-topbar-title .font-extrabold')?.textContent?.trim()===expected,title,{timeout:12000});
       assert.equal(await page.getByText(/این مسیر در دسترس نیست/).count(),0,route+' must not render the unavailable-route fallback');
+      await assertWhiteSurface('.crm-app-shell');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),route+' must fit '+label+' viewport');
     }
     await page.screenshot({path:resolve(out,label+'-route-sweep.png')});
