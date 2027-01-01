@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { databaseEnabled, transaction } from '../../../server/db/connection.ts';
 import { CRM_NATIVE_INVENTORY_BINDING } from '../inventoryReservationService.ts';
+import {createOfficialStockCommitment,releaseOfficialStockCommitment,OfficialCommitmentError} from '../officialStockCommitmentService.ts';
 import crypto from 'crypto';
 import {
   appendCustomerEventInDb,
@@ -30,8 +31,40 @@ import {
   requireStaffAuth,
 } from '../auth.ts';
 
+function visibleWarehouseOrderIds(req: any): Set<string> {
+  const ctx = req.staffAuth!;
+  const db = crmRepo.read();
+  const contactIds = new Set(
+    filterRecordsByDataScope(ctx, db.contacts, db)
+      .filter(contact => !contact.isArchived)
+      .map(contact => String(contact.id))
+  );
+  return new Set(
+    filterRecordsByDataScope(ctx, db.orders, db)
+      .filter(order => Boolean(order.contactId) && contactIds.has(String(order.contactId)))
+      .map(order => String(order.id))
+  );
+}
+
+function visibleWarehouseContactIds(req: any): Set<string> {
+  const ctx = req.staffAuth!;
+  const db = crmRepo.read();
+  return new Set(
+    filterRecordsByDataScope(ctx, db.contacts, db)
+      .filter(contact => !contact.isArchived)
+      .map(contact => String(contact.id))
+  );
+}
+
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function requireInventoryDatabase(_req: any, res: any, next: any) {
+  if (!databaseEnabled()) {
+    return res.status(503).json({ ok: false, code: 'INVENTORY_DATABASE_REQUIRED', error: 'عملیات انبار فقط با پایگاه داده عملیاتی PostgreSQL مجاز است.' });
+  }
+  next();
 }
 
 /**
@@ -99,12 +132,12 @@ export function createInventoryFulfillmentRouter(): Router {
   // Keep local/test mode usable without weakening the production data boundary.
 
   // ==================== INVENTORY LOCATIONS ====================
-  router.get('/api/crm/inventory/locations', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
+  router.get('/api/crm/inventory/locations', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (_req, res) => {
     const db = crmRepo.read();
     res.json({ ok: true, data: db.inventoryLocations.filter(l => l.is_active) });
   });
 
-  router.post('/api/crm/inventory/locations', requireStaffAuth, requirePermission('supply', 'create'), (req, res) => {
+  router.post('/api/crm/inventory/locations', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req, res) => {
     const ctx = req.staffAuth!;
     const { location_code, warehouse_name, zone_name, aisle_name, shelf_name, bin_name, description } = req.body || {};
     if (!location_code || !warehouse_name) {
@@ -133,7 +166,7 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== STOCK LEDGER ====================
-  router.get('/api/crm/inventory/ledger', requireStaffAuth, requirePermission('supply', 'view'), (req, res) => {
+  router.get('/api/crm/inventory/ledger', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (req, res) => {
     const { sku, limit = 100 } = req.query;
     const db = crmRepo.read();
     let list = db.inventoryStockLedger;
@@ -142,7 +175,7 @@ export function createInventoryFulfillmentRouter(): Router {
     res.json({ ok: true, data: list.slice(0, Number(limit)) });
   });
 
-  router.post('/api/crm/inventory/ledger/adjust', requireStaffAuth, requirePermission('supply', 'edit'), (req, res) => {
+  router.post('/api/crm/inventory/ledger/adjust', requireStaffAuth, requirePermission('supply', 'edit'), requireInventoryDatabase, (req, res) => {
     const ctx = req.staffAuth!;
     const { sku, quantity_delta, reference_type, reference_id, actor_name, reason, note, warehouse_name, location_id } = req.body || {};
     if (!sku || !Number.isFinite(Number(quantity_delta))) {
@@ -188,30 +221,13 @@ export function createInventoryFulfillmentRouter(): Router {
     res.status(201).json({ ok: true, data: record });
   });
 
-  // ==================== STOCK SUMMARY (sellable, physical, reserved) ====================
-  router.get('/api/crm/inventory/stock-summary', requireStaffAuth, requirePermission('supply', 'view'), (req, res) => {
-    const { sku, location_id } = req.query;
-    const db = crmRepo.read();
-    expireStaleReservations(db);
-
-    const skus = sku ? [String(sku)] : [...new Set(db.inventoryStockLedger.map(l => l.sku))];
-    const summary = skus.map(s => ({
-      sku: s,
-      location_id: location_id || undefined,
-      physical_stock: calculatePhysicalStock(db, s, location_id as string),
-      active_reservations: calculateActiveReservations(db, s, location_id as string),
-      sellable_stock: calculateSellableStock(db, s, location_id as string),
-    }));
-    res.json({ ok: true, data: summary });
-  });
-
   // ==================== INVENTORY RECEIPTS ====================
-  router.get('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
+  router.get('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (_req, res) => {
     const db = crmRepo.read();
     res.json({ ok: true, data: db.inventoryReceipts.sort((a: InventoryReceiptRecord, b: InventoryReceiptRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) });
   });
 
-  router.post('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'create'), (req, res) => {
+  router.post('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req, res) => {
     const ctx = req.staffAuth!;
     const { receipt_code, supplier_name, purchase_reference, warehouse_name, receipt_date, items, note } = req.body || {};
     if (!receipt_code || !warehouse_name || !Array.isArray(items) || items.length === 0) {
@@ -288,145 +304,100 @@ export function createInventoryFulfillmentRouter(): Router {
     res.status(201).json({ ok: true, data: record, items: itemRecords });
   });
 
-  // ==================== INVENTORY RESERVATIONS (transaction-safe, concurrency-controlled) ====================
-  router.get('/api/crm/inventory/reservations', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
-    const db = crmRepo.read();
-    expireStaleReservations(db);
-    res.json({ ok: true, data: db.inventoryReservations.sort((a: InventoryReservationRecord, b: InventoryReservationRecord) => new Date(b.reserved_at).getTime() - new Date(a.reserved_at).getTime()) });
+  // ==================== OFFICIAL SEPIDAR STOCK COMMITMENTS ====================
+  // This ledger reserves against the read-only official stock projection. It never writes to Sepidar.
+  router.get('/api/crm/inventory/official-commitments', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (req,res) => {
+    if(!databaseEnabled())return res.status(503).json({ok:false,code:'INVENTORY_DATABASE_REQUIRED'});
+    const allowedContactIds=visibleWarehouseContactIds(req);
+    if(!allowedContactIds.size)return res.json({ok:true,data:[]});
+    transaction(async client=>{
+      const config=await client.query("SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled IS TRUE");
+      const binding=String(config.rows[0]?.source_binding||'');
+      if(!/^[a-f0-9]{64}$/i.test(binding))throw new OfficialCommitmentError('SEPIDAR_NOT_CONFIGURED','اتصال فعال سپیدار پیدا نشد.',503);
+      await client.query("UPDATE crm.official_stock_commitments SET status='expired',released_at=now(),release_reason='expired' WHERE source_binding=$1 AND status='active' AND expires_at<=now()",[binding]);
+      const result=await client.query("SELECT id,reservation_code,origin_type,origin_id,contact_id,item_ref,warehouse_ref,fiscal_year_ref,tracing_ref,unit_title,quantity::text AS quantity,status,expires_at,created_by_name,created_at,released_at,release_reason,linked_document_resource,linked_document_external_id FROM crm.official_stock_commitments WHERE source_binding=$1 ORDER BY created_at DESC LIMIT 500",[binding]);
+      return result.rows.filter(row=>allowedContactIds.has(String(row.contact_id||'')));
+    }).then(data=>res.json({ok:true,data})).catch(()=>res.status(500).json({ok:false,code:'OFFICIAL_COMMITMENT_READ_FAILED'}));
   });
 
-  router.post('/api/crm/inventory/reservations', requireStaffAuth, requirePermission('supply', 'create'), async (req, res) => {
-    const ctx = req.staffAuth!;
-    const { reservation_code, order_id, contact_id, sku, location_id, quantity_reserved, expires_at, note } = req.body || {};
-    if (!reservation_code || !sku || !Number.isFinite(Number(quantity_reserved)) || Number(quantity_reserved) <= 0) {
-      return res.status(400).json({ ok: false, error: 'کد رزرو، کد کالا و تعداد معتبر الزامی است.' });
+  router.post('/api/crm/inventory/official-commitments', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req,res) => {
+    if(!databaseEnabled())return res.status(503).json({ok:false,code:'INVENTORY_DATABASE_REQUIRED',error:'رزرو رسمی فقط با PostgreSQL فعال مجاز است.'});
+    const ctx=req.staffAuth!,body=req.body||{};
+    const {reservation_code,origin_type,origin_id,contact_id,expires_at,lines}=body;
+    if(!reservation_code||!origin_type||!origin_id||!contact_id||!expires_at||!Array.isArray(lines)){
+      return res.status(400).json({ok:false,code:'OFFICIAL_COMMITMENT_INPUT_INVALID',error:'کد رزرو، منشأ، شناسه پرونده مشتری، اعتبار و اقلام الزامی است.'});
     }
-    const db = crmRepo.read();
-    expireStaleReservations(db);
-
-    if (db.inventoryReservations.some(r => r.reservation_code === reservation_code)) {
-      return res.status(409).json({ ok: false, error: 'کد رزرو قبلاً ثبت شده است.' });
-    }
-
-    // Concurrency control: recalculate sellable stock after expiring stale reservations
-    const physical = calculatePhysicalStock(db, sku, location_id);
-    const activeReserved = calculateActiveReservations(db, sku, location_id);
-    const sellable = Math.max(0, physical - activeReserved);
-
-    if (Number(quantity_reserved) > sellable) {
-      return res.status(409).json({
-        ok: false,
-        error: `موجودی قابل فروش کافی نیست. موجودی فیزیکی: ${physical}, رزرو فعال: ${activeReserved}, قابل فروش: ${sellable}, درخواستی: ${quantity_reserved}`,
-      });
-    }
-
-    const id = `resv-${crypto.randomUUID()}`;
-    const now = nowIso();
-    const record: InventoryReservationRecord = {
-      id,
-      reservation_code,
-      order_id,
-      contact_id,
-      sku,
-      location_id,
-      quantity_reserved: Number(quantity_reserved),
-      status: 'active',
-      reserved_by_user_id: ctx.user.id,
-      reserved_by_name: ctx.user.fullName,
-      reserved_at: now,
-      expires_at,
-      note,
-    };
-    crmRepo.update((d) => {
-      d.inventoryReservations.push(record);
-      // NOTE: Reservations are logical holds, not physical stock movements.
-      // Physical stock is derived solely from receipt/ship/return/adjust ledger events.
-      // Sellable stock = physical - active reservations (no double counting).
-      appendCustomerEventInDb(d, {
-        contactId: contact_id || order_id || '',
-        eventType: 'correspondence',
-        title: `رزرو موجودی برای ${sku}`,
-        details: `تعداد ${quantity_reserved} واحد رزرو شد${order_id ? ` برای سفارش ${order_id}` : ''}`,
-        actor: ctx.user.fullName,
-        sourceSystem: 'crm',
-      });
+    const allowedContactIds=visibleWarehouseContactIds(req);
+    if(!allowedContactIds.has(String(contact_id)))return res.status(404).json({ok:false,code:'OFFICIAL_COMMITMENT_CUSTOMER_NOT_FOUND'});
+    transaction(async client=>{
+      const config=await client.query("SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled IS TRUE");
+      const binding=String(config.rows[0]?.source_binding||'');
+      if(!/^[a-f0-9]{64}$/i.test(binding))throw new OfficialCommitmentError('SEPIDAR_NOT_CONFIGURED','اتصال فعال سپیدار پیدا نشد.',503);
+      return createOfficialStockCommitment(client,{binding,reservationCode:String(reservation_code),originType:origin_type,originId:String(origin_id),contactId:contact_id?String(contact_id):null,expiresAt:String(expires_at),createdByUserId:ctx.user.id,createdByName:ctx.user.fullName,lines});
+    }).then(data=>res.status(201).json({ok:true,data})).catch((error:any)=>{
+      if(error instanceof OfficialCommitmentError)return res.status(error.status).json({ok:false,code:error.code,error:error.message});
+      if(error?.code==='23505')return res.status(409).json({ok:false,code:'OFFICIAL_COMMITMENT_DUPLICATE',error:'این کد رزرو برای همین اقلام قبلاً ثبت شده است.'});
+      return res.status(500).json({ok:false,code:'OFFICIAL_COMMITMENT_CREATE_FAILED',error:'ثبت رزرو در پایگاه داده انجام نشد.'});
     });
-    res.status(201).json({ ok: true, data: record });
   });
 
-  router.patch('/api/crm/inventory/reservations/:id', requireStaffAuth, requirePermission('supply', 'edit'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const target = db.inventoryReservations.find(r => r.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'رزرو یافت نشد.' });
-    const { status, release_reason, note } = req.body || {};
-    let updated: any;
-    crmRepo.update((d) => {
-      const r = d.inventoryReservations.find(res => res.id === req.params.id)!;
-      const prevStatus = r.status;
-      if (status) r.status = status;
-      if (release_reason) r.release_reason = release_reason;
-      if (note) r.note = note;
-      const now = nowIso();
-      if (status === 'released' && prevStatus !== 'released') {
-        r.released_by_user_id = ctx.user.id;
-        r.released_at = now;
-        // NOTE: Release is a logical hold removal, not a physical stock movement.
-        // Physical stock was never deducted for reservations (only logical holds).
-        // Sellable stock is recalculated as physical - active reservations.
-      }
-      if (status === 'fulfilled' && prevStatus !== 'fulfilled') {
-        r.fulfilled_at = now;
-        // Fulfillment means stock physically leaves - post ship event
-        const latest = d.inventoryStockLedger
-          .filter(l => l.sku === r.sku)
-          .sort((a: InventoryStockLedgerRecord, b: InventoryStockLedgerRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-        const currentQty = latest ? latest.quantity_after : 0;
-        d.inventoryStockLedger.push({
-          id: Date.now() + Math.random(),
-          sku: r.sku,
-          location_id: r.location_id,
-          warehouse_name: 'انبار مرکزی',
-          event_type: 'ship',
-          quantity_delta: -r.quantity_reserved,
-          quantity_after: currentQty - r.quantity_reserved,
-          reference_type: 'order',
-          reference_id: r.order_id,
-          actor_user_id: ctx.user.id,
-          actor_name: ctx.user.fullName,
-          reason: 'تحویل و خروج از انبار',
-          note,
-          created_at: now,
-        } as any);
-      }
-      updated = r;
+  router.patch('/api/crm/inventory/official-commitments/:id/release', requireStaffAuth, requirePermission('supply', 'edit'), requireInventoryDatabase, (req,res) => {
+    if(!databaseEnabled())return res.status(503).json({ok:false,code:'INVENTORY_DATABASE_REQUIRED'});
+    const ctx=req.staffAuth!,reason=String(req.body?.reason||'').trim();
+    if(reason.length<3||reason.length>500)return res.status(400).json({ok:false,code:'OFFICIAL_COMMITMENT_REASON_REQUIRED',error:'علت آزادسازی باید بین ۳ تا ۵۰۰ نویسه باشد.'});
+    const allowedContactIds=visibleWarehouseContactIds(req);
+    transaction(async client=>{
+      const config=await client.query("SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled IS TRUE");
+      const binding=String(config.rows[0]?.source_binding||'');
+      if(!/^[a-f0-9]{64}$/i.test(binding))throw new OfficialCommitmentError('SEPIDAR_NOT_CONFIGURED','اتصال فعال سپیدار پیدا نشد.',503);
+      const commitment=await client.query("SELECT contact_id FROM crm.official_stock_commitments WHERE id=$1 AND source_binding=$2 AND status='active' LIMIT 1",[String(req.params.id),binding]);
+      if(!commitment.rows[0]||!allowedContactIds.has(String(commitment.rows[0].contact_id||'')))throw new OfficialCommitmentError('COMMITMENT_NOT_ACTIVE','رزرو فعال پیدا نشد.',404);
+      return releaseOfficialStockCommitment(client,{binding,id:String(req.params.id),actorUserId:ctx.user.id,reason});
+    }).then(data=>res.json({ok:true,data})).catch((error:any)=>{
+      if(error instanceof OfficialCommitmentError)return res.status(error.status).json({ok:false,code:error.code,error:error.message});
+      return res.status(500).json({ok:false,code:'OFFICIAL_COMMITMENT_RELEASE_FAILED',error:'آزادسازی رزرو در پایگاه داده انجام نشد.'});
     });
-    res.json({ ok: true, data: updated });
   });
 
   // ==================== ORDER FULFILLMENT TASKS ====================
-  router.get('/api/crm/fulfillment/tasks', requireStaffAuth, requirePermission('shipping', 'view'), (_req, res) => {
+  router.get('/api/crm/fulfillment/tasks', requireStaffAuth, requirePermission('shipping', 'view'), requireInventoryDatabase, (req, res) => {
     const db = crmRepo.read();
-    res.json({ ok: true, data: db.orderFulfillmentTasks.sort((a: OrderFulfillmentTaskRecord, b: OrderFulfillmentTaskRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) });
+    const visibleOrderIds = visibleWarehouseOrderIds(req);
+    const rows = db.orderFulfillmentTasks
+      .filter(task => visibleOrderIds.has(String(task.order_id)))
+      .sort((a: OrderFulfillmentTaskRecord, b: OrderFulfillmentTaskRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    res.json({ ok: true, data: rows });
   });
 
-  router.post('/api/crm/fulfillment/tasks', requireStaffAuth, requirePermission('shipping', 'create'), (req, res) => {
+  router.post('/api/crm/fulfillment/tasks', requireStaffAuth, requirePermission('shipping', 'create'), requireInventoryDatabase, (req, res) => {
     const ctx = req.staffAuth!;
     const { task_code, order_id, contact_id, assigned_to_name, priority } = req.body || {};
-    if (!task_code || !order_id) {
-      return res.status(400).json({ ok: false, error: 'کد کار و شماره سفارش الزامی است.' });
+    if (typeof task_code !== 'string' || !/^[A-Za-z0-9._-]{3,80}$/.test(task_code.trim()) || !order_id) {
+      return res.status(400).json({ ok: false, error: 'کد معتبر کار و شماره سفارش الزامی است.' });
     }
     const db = crmRepo.read();
-    if (db.orderFulfillmentTasks.some(t => t.task_code === task_code)) {
+    const visibleOrderIds = visibleWarehouseOrderIds(req);
+    const order = db.orders.find(item => item.id === String(order_id) && visibleOrderIds.has(String(item.id)));
+    if (!order || !['confirmed','in_progress'].includes(order.status) || !order.contactId) {
+      return res.status(404).json({ ok: false, code: 'FULFILLMENT_ORDER_NOT_FOUND', error: 'سفارش تأییدشده و قابل دسترسی برای کاربر پیدا نشد.' });
+    }
+    const contact = db.contacts.find(item => item.id === order.contactId);
+    if (!contact || contact.isArchived || (contact_id && String(contact_id) !== order.contactId)) {
+      return res.status(409).json({ ok: false, code: 'FULFILLMENT_CUSTOMER_MISMATCH', error: 'پرونده مشتری سفارش معتبر نیست.' });
+    }
+    if (!['low','normal','high','urgent'].includes(String(priority || 'normal'))) {
+      return res.status(400).json({ ok: false, code: 'FULFILLMENT_PRIORITY_INVALID' });
+    }
+    if (db.orderFulfillmentTasks.some(t => t.task_code === task_code.trim())) {
       return res.status(409).json({ ok: false, error: 'کد کار قبلاً ثبت شده است.' });
     }
     const id = `fulfill-${crypto.randomUUID()}`;
     const now = nowIso();
     const record: OrderFulfillmentTaskRecord = {
       id,
-      task_code,
-      order_id,
-      contact_id,
+      task_code: task_code.trim(),
+      order_id: String(order_id),
+      contact_id: order.contactId,
       assigned_to_name,
       status: 'new',
       priority: priority || 'normal',
@@ -439,10 +410,11 @@ export function createInventoryFulfillmentRouter(): Router {
     res.status(201).json({ ok: true, data: record });
   });
 
-  router.patch('/api/crm/fulfillment/tasks/:id', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
+  router.patch('/api/crm/fulfillment/tasks/:id', requireStaffAuth, requirePermission('shipping', 'edit'), requireInventoryDatabase, (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
-    const target = db.orderFulfillmentTasks.find(t => t.id === req.params.id);
+    const visibleOrderIds = visibleWarehouseOrderIds(req);
+    const target = db.orderFulfillmentTasks.find(t => t.id === req.params.id && visibleOrderIds.has(String(t.order_id)));
     if (!target) return res.status(404).json({ ok: false, error: 'کار تکمیل سفارش یافت نشد.' });
     const { status, assigned_to_name, priority, started_at, completed_at } = req.body || {};
     const validTransitions: Record<string, string[]> = {
@@ -458,14 +430,26 @@ export function createInventoryFulfillmentRouter(): Router {
     if (status && status !== target.status && !(validTransitions[target.status] || []).includes(status)) {
       return res.status(409).json({ ok: false, error: `تغییر وضعیت از «${target.status}» به «${status}» مجاز نیست.` });
     }
+    if (priority !== undefined && !['low','normal','high','urgent'].includes(String(priority))) {
+      return res.status(422).json({ ok: false, code: 'FULFILLMENT_PRIORITY_INVALID' });
+    }
+    if (assigned_to_name !== undefined && (typeof assigned_to_name !== 'string' || assigned_to_name.length > 120)) {
+      return res.status(422).json({ ok: false, code: 'FULFILLMENT_ASSIGNEE_INVALID' });
+    }
+    if (started_at !== undefined && !Number.isFinite(new Date(String(started_at)).getTime())) {
+      return res.status(422).json({ ok: false, code: 'FULFILLMENT_START_DATE_INVALID' });
+    }
+    if (completed_at !== undefined && !Number.isFinite(new Date(String(completed_at)).getTime())) {
+      return res.status(422).json({ ok: false, code: 'FULFILLMENT_COMPLETION_DATE_INVALID' });
+    }
     let updated: any;
     crmRepo.update((d) => {
       const t = d.orderFulfillmentTasks.find(tsk => tsk.id === req.params.id)!;
       if (status) t.status = status;
       if (assigned_to_name) t.assigned_to_name = assigned_to_name;
       if (priority) t.priority = priority;
-      if (started_at) t.started_at = started_at;
-      if (completed_at) t.completed_at = completed_at;
+      if (started_at || status === 'picking') t.started_at = started_at || t.started_at || nowIso();
+      if (completed_at || status === 'completed') t.completed_at = completed_at || nowIso();
       t.updated_at = nowIso();
       updated = t;
     });
@@ -473,27 +457,64 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== FULFILLMENT TASK ITEMS ====================
-  router.get('/api/crm/fulfillment/tasks/:taskId/items', requireStaffAuth, requirePermission('shipping', 'view'), (req, res) => {
+  router.get('/api/crm/fulfillment/tasks/:taskId/items', requireStaffAuth, requirePermission('shipping', 'view'), requireInventoryDatabase, (req, res) => {
     const db = crmRepo.read();
+    const visibleOrderIds = visibleWarehouseOrderIds(req);
+    const task = db.orderFulfillmentTasks.find(item => item.id === req.params.taskId && visibleOrderIds.has(String(item.order_id)));
+    if (!task) return res.status(404).json({ ok: false, code: 'FULFILLMENT_TASK_NOT_FOUND' });
     const items = db.fulfillmentTaskItems.filter(i => i.task_id === req.params.taskId);
     res.json({ ok: true, data: items });
   });
 
-  router.patch('/api/crm/fulfillment/tasks/:taskId/items/:itemId', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
+  router.patch('/api/crm/fulfillment/tasks/:taskId/items/:itemId', requireStaffAuth, requirePermission('shipping', 'edit'), requireInventoryDatabase, (req, res) => {
     const { taskId, itemId } = req.params;
     const { quantity_picked, quantity_checked, quantity_shipped, supply_status, quality_status, note } = req.body || {};
     const db = crmRepo.read();
+    const visibleOrderIds = visibleWarehouseOrderIds(req);
+    const task = db.orderFulfillmentTasks.find(item => item.id === taskId && visibleOrderIds.has(String(item.order_id)));
+    if (!task) return res.status(404).json({ ok: false, code: 'FULFILLMENT_TASK_NOT_FOUND' });
     const target = db.fulfillmentTaskItems.find(i => i.id === itemId && i.task_id === taskId);
-    if (!target) return res.status(404).json({ ok: false, error: ' قلم کار یافت نشد.' });
+    if (!target) return res.status(404).json({ ok: false, error: 'قلم کار یافت نشد.' });
+    const quantityUnits = (value: unknown): bigint | null => {
+      const text = String(value ?? '');
+      if (!/^\d{1,12}(\.\d{1,3})?$/.test(text)) return null;
+      const [whole, fraction = ''] = text.split('.');
+      return BigInt(whole) * 1000n + BigInt((fraction + '000').slice(0, 3));
+    };
+    const requestedUnits = quantityUnits(target.quantity_requested);
+    const pickedUnits = quantityUnits(quantity_picked === undefined ? target.quantity_picked : quantity_picked);
+    const checkedUnits = quantityUnits(quantity_checked === undefined ? target.quantity_checked : quantity_checked);
+    const shippedUnits = quantityUnits(quantity_shipped === undefined ? target.quantity_shipped : quantity_shipped);
+    const nextSupplyStatusValue = String(supply_status === undefined ? target.supply_status : supply_status);
+    const nextQualityStatusValue = String(quality_status === undefined ? target.quality_status : quality_status);
+    const allowedSupplyStatuses = new Set(['needs_check','available','reserved','shortage','needs_procurement','procuring','ready_for_delivery','out_of_stock']);
+    const allowedQualityStatuses = new Set(['pending','passed','failed','rework']);
+    if (requestedUnits === null || pickedUnits === null || checkedUnits === null || shippedUnits === null) {
+      return res.status(422).json({ ok: false, code: 'FULFILLMENT_QUANTITY_INVALID', error: 'مقادیر جمع‌آوری، کنترل و ارسال باید عدد مثبت یا صفر با حداکثر سه رقم اعشار باشند.' });
+    }
+    if (pickedUnits > requestedUnits || checkedUnits > pickedUnits || shippedUnits > checkedUnits) {
+      return res.status(409).json({ ok: false, code: 'FULFILLMENT_QUANTITY_SEQUENCE_INVALID', error: 'ترتیب مقادیر باید ارسال‌شده ≤ کنترل‌شده ≤ جمع‌آوری‌شده ≤ مقدار سفارش باشد.' });
+    }
+    if (!allowedSupplyStatuses.has(nextSupplyStatusValue) || !allowedQualityStatuses.has(nextQualityStatusValue)) {
+      return res.status(422).json({ ok: false, code: 'FULFILLMENT_ITEM_STATUS_INVALID' });
+    }
+    const nextSupplyStatus = nextSupplyStatusValue as typeof target.supply_status;
+    const nextQualityStatus = nextQualityStatusValue as typeof target.quality_status;
+    if (shippedUnits > 0n && nextQualityStatus !== 'passed') {
+      return res.status(409).json({ ok: false, code: 'FULFILLMENT_QUALITY_REQUIRED', error: 'ارسال کالا فقط پس از تأیید کنترل کیفیت مجاز است.' });
+    }
+    if (note !== undefined && (typeof note !== 'string' || note.length > 1000)) {
+      return res.status(422).json({ ok: false, code: 'FULFILLMENT_NOTE_INVALID' });
+    }
     let updated: any;
     crmRepo.update((d) => {
       const it = d.fulfillmentTaskItems.find(i => i.id === itemId && i.task_id === taskId)!;
       if (quantity_picked !== undefined) it.quantity_picked = Number(quantity_picked);
       if (quantity_checked !== undefined) it.quantity_checked = Number(quantity_checked);
       if (quantity_shipped !== undefined) it.quantity_shipped = Number(quantity_shipped);
-      if (supply_status) it.supply_status = supply_status;
-      if (quality_status) it.quality_status = quality_status;
-      if (note) it.note = note;
+      it.supply_status = nextSupplyStatus;
+      it.quality_status = nextQualityStatus;
+      if (note !== undefined) it.note = note;
       it.updated_at = nowIso();
       updated = it;
     });
@@ -590,12 +611,12 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== INVENTORY DISCREPANCIES ====================
-  router.get('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
+  router.get('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (_req, res) => {
     const db = crmRepo.read();
     res.json({ ok: true, data: db.inventoryDiscrepancies.sort((a: InventoryDiscrepancyRecord, b: InventoryDiscrepancyRecord) => new Date(b.reported_at).getTime() - new Date(a.reported_at).getTime()) });
   });
 
-  router.post('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'create'), (req, res) => {
+  router.post('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req, res) => {
     const ctx = req.staffAuth!;
     const { discrepancy_code, sku, location_id, system_qty, physical_qty, reason_category, reason_details } = req.body || {};
     if (!discrepancy_code || !sku || system_qty === undefined || physical_qty === undefined || !reason_category) {
@@ -628,30 +649,43 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== WAREHOUSE EXIT CHECKS ====================
-  router.get('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'view'), (_req, res) => {
+  router.get('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'view'), requireInventoryDatabase, (req, res) => {
     if (!databaseEnabled()) return res.status(503).json({ ok: false, code: 'INVENTORY_DATABASE_REQUIRED' });
+    const visibleOrderIds = visibleWarehouseOrderIds(req);
+    if (!visibleOrderIds.size) return res.json({ ok: true, data: [] });
     transaction(async (client) => {
       const result = await client.query(
         `SELECT id, check_code, order_id, shipment_id, checked_by_user_id, checked_by_name,
                 checked_at, status, items_checked, items_passed, items_failed, failure_reason, note
            FROM crm.warehouse_exit_checks
           WHERE source_binding = $1
-          ORDER BY checked_at DESC`,
+          ORDER BY checked_at DESC
+          LIMIT 1000`,
         [CRM_NATIVE_INVENTORY_BINDING]
       );
-      return result.rows;
+      return result.rows.filter(row => visibleOrderIds.has(String(row.order_id)));
     }).then(data => res.json({ ok: true, data }))
       .catch(() => res.status(500).json({ ok: false, code: 'EXIT_CHECK_READ_FAILED' }));
   });
 
-  router.post('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'create'), (req, res) => {
+  router.post('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'create'), requireInventoryDatabase, (req, res) => {
     if (!databaseEnabled()) {
       return res.status(503).json({ ok: false, code: 'INVENTORY_DATABASE_REQUIRED', error: 'ثبت کنترل خروج انبار فقط با اتصال فعال PostgreSQL مجاز است.' });
     }
     const ctx = req.staffAuth!;
-    const { check_code, order_id, shipment_id, checked_by_name, items_checked, items_passed, items_failed, failure_reason, note } = req.body || {};
-    if (!check_code) {
-      return res.status(400).json({ ok: false, error: 'کد بررسی الزامی است.' });
+    const { check_code, order_id, shipment_id, items_checked, items_passed, items_failed, failure_reason, note } = req.body || {};
+    if (!check_code || !order_id || !shipment_id) {
+      return res.status(400).json({ ok: false, error: 'کد بررسی، سفارش و مرسوله الزامی است.' });
+    }
+    const db=crmRepo.read();
+    const visibleOrderIds=visibleWarehouseOrderIds(req);
+    const order=db.orders.find(o=>o.id===order_id&&visibleOrderIds.has(String(o.id)));
+    const shipment=db.shipments.find(x=>x.id===shipment_id&&x.orderId===order_id);
+    if(!order||!shipment)return res.status(404).json({ok:false,code:'EXIT_ORDER_SHIPMENT_INVALID',error:'مرسوله باید متعلق به همین سفارش باشد.'});
+    const passed=Number(items_passed),failed=Number(items_failed);
+    const checked=items_checked===undefined?passed+failed:Number(items_checked);
+    if(![checked,passed,failed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2147483647)||checked<=0||passed+failed!==checked||(failed>0&&!String(failure_reason||'').trim())){
+      return res.status(400).json({ok:false,code:'EXIT_CHECK_COUNTS_INVALID',error:'تعداد اقلام کنترل‌شده باید مثبت و برابر مجموع تأیید و رد باشد؛ برای رد دلیل وارد کنید.'});
     }
     const id = `exit-${crypto.randomUUID()}`;
     const now = nowIso();
@@ -661,12 +695,12 @@ export function createInventoryFulfillmentRouter(): Router {
       order_id,
       shipment_id,
       checked_by_user_id: ctx.user.id,
-      checked_by_name: checked_by_name || ctx.user.fullName,
+      checked_by_name: ctx.user.fullName,
       checked_at: now,
       status: 'pending',
-      items_checked: Number(items_checked) || 0,
-      items_passed: Number(items_passed) || 0,
-      items_failed: Number(items_failed) || 0,
+      items_checked: checked,
+      items_passed: passed,
+      items_failed: failed,
       failure_reason,
       note,
     };
@@ -677,7 +711,7 @@ export function createInventoryFulfillmentRouter(): Router {
            checked_at, status, items_checked, items_passed, items_failed, failure_reason, note)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz,'pending',$9,$10,$11,$12,$13)`,
         [id, CRM_NATIVE_INVENTORY_BINDING, String(check_code), order_id || null, shipment_id || null,
-          ctx.user.id, checked_by_name || ctx.user.fullName, now, record.items_checked, record.items_passed,
+          ctx.user.id, ctx.user.fullName, now, record.items_checked, record.items_passed,
           record.items_failed, failure_reason || null, note || null]
       );
     }).then(() => {
@@ -690,7 +724,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // A created exit check is pending until an authorized warehouse reviewer
   // records the final result. Shipment departure reads this persisted verdict.
-  router.patch('/api/crm/warehouse/exit-checks/:id', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
+  router.patch('/api/crm/warehouse/exit-checks/:id', requireStaffAuth, requirePermission('shipping', 'edit'), requireInventoryDatabase, (req, res) => {
     const { status, failure_reason, note } = req.body || {};
     if (!['passed', 'failed', 'rework'].includes(String(status))) {
       return res.status(400).json({ ok: false, code: 'INVALID_EXIT_CHECK_STATUS', error: 'نتیجه کنترل باید موفق، ناموفق یا نیازمند اصلاح باشد.' });
@@ -707,8 +741,12 @@ export function createInventoryFulfillmentRouter(): Router {
       );
       const existing = current.rows[0];
       if (!existing) throw Object.assign(new Error('EXIT_CHECK_NOT_FOUND'), { code: 'EXIT_CHECK_NOT_FOUND' });
+      const db=crmRepo.read();
+      const visibleOrderIds=visibleWarehouseOrderIds(req);
+      const order=db.orders.find(o=>o.id===existing.order_id&&visibleOrderIds.has(String(o.id)));
+      if(!order||!db.shipments.some(x=>x.id===existing.shipment_id&&x.orderId===existing.order_id))throw Object.assign(new Error('EXIT_CHECK_NOT_FOUND'),{code:'EXIT_CHECK_NOT_FOUND'});
       if (existing.status !== 'pending') throw Object.assign(new Error('EXIT_CHECK_ALREADY_REVIEWED'), { code: 'EXIT_CHECK_ALREADY_REVIEWED' });
-      if (status === 'passed' && (Number(existing.items_failed || 0) > 0 || Number(existing.items_passed || 0) < Number(existing.items_checked || 0))) {
+      if (status === 'passed' && (Number(existing.items_checked || 0) <= 0 || Number(existing.items_failed || 0) !== 0 || Number(existing.items_passed || 0) !== Number(existing.items_checked || 0))) {
         throw Object.assign(new Error('EXIT_CHECK_ITEMS_NOT_PASSED'), { code: 'EXIT_CHECK_ITEMS_NOT_PASSED' });
       }
       const updated = await client.query(

@@ -4,7 +4,7 @@ import {Database,RefreshCw,AlertCircle,ChevronDown} from 'lucide-react';
 
 export type Resource='customers'|'products'|'warehouses'|'stockSummary'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
 type Props={resource:Resource;contactId?:string};
-type Result={status:string;records:Record<string,unknown>[];total:number;readAt:string|null;lastSuccessAt:string|null;errorCode:string|null;page:number;pageSize:number;totalPages:number;hasMore:boolean};
+type Result={status:string;syncEnabled?:boolean;syncState?:string;generation?:number;records:Record<string,unknown>[];total:number;readAt:string|null;lastSuccessAt:string|null;errorCode:string|null;sourceRowCount:number|null;snapshotRowCount?:number|null;snapshotTracked?:boolean;mirrorStatus:'matched'|'mismatch'|'not_comparable';page:number;pageSize:number;totalPages:number;hasMore:boolean};
 const config:Record<Resource,{title:string;empty:string;columns:Array<[string,string]>}>={
  customers:{title:'مشتریان سپیدیار',empty:'مشتری‌ای از سپیدیار دریافت نشده است.',columns:[['external_id','شناسه منبع'],['name','نام مشتری'],['type','نوع'],['phone','تلفن'],['email','ایمیل'],['customer_code','کد مشتری'],['accounting_code','کد حسابداری'],['city','شهر'],['address','نشانی'],['payment_profile_credit_limit','سقف اعتبار']]},
  products:{title:'کالاهای مرجع سپیدیار',empty:'هنوز کالایی از سپیدیار دریافت نشده است.',columns:[
@@ -24,8 +24,9 @@ const config:Record<Resource,{title:string;empty:string;columns:Array<[string,st
  locations:{title:'مناطق جغرافیایی',empty:'منطقه‌ای دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان'],['parent_ref','منطقه والد']]},
  currencies:{title:'ارزها',empty:'ارزی دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان ارز']]}
 };
-const format=(value:unknown)=>typeof value==='boolean'?(value?'بله':'خیر'):value===null||value===undefined?'—':typeof value==='number'?value.toLocaleString('fa-IR'):typeof value==='object'?JSON.stringify(value):String(value);
-const statusText:Record<string,string>={ok:'همگام‌سازی موفق',failed:'آخرین دریافت ناموفق؛ داده قبلی حفظ شده',pending:'در انتظار اولین دریافت',not_configured:'اتصال V1 پیکربندی نشده',not_selected:'این منبع انتخاب نشده',not_linked:'این مشتری به منبع فعال سپیدیار متصل نیست',stale:'داده قدیمی'};
+const format=(value:unknown)=>typeof value==='boolean'?(value?'بله':'خیر'):value===null||value===undefined||value===''?'—':typeof value==='number'?value.toLocaleString('fa-IR'):typeof value==='object'?JSON.stringify(value):String(value);
+const dateLabel=(value:unknown)=>{if(!value)return 'ثبت نشده';const parsed=new Date(String(value));return Number.isFinite(parsed.getTime())?parsed.toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}):'تاریخ نامعتبر';};
+const statusText:Record<string,string>={ok:'آخرین دریافت موفق',disabled:'همگام‌سازی سپیدیار غیرفعال است؛ داده زیر آخرین نسخه ذخیره‌شده و غیرزنده است',failed:'آخرین دریافت ناموفق؛ snapshot قبلی حفظ شده',pending:'هنوز snapshot موفقی ثبت نشده',not_configured:'اتصال V1 پیکربندی نشده',not_selected:'این منبع انتخاب نشده',not_linked:'این مشتری به منبع فعال سپیدیار متصل نیست',stale:'داده قدیمی',authorization_required:'نیازمند احراز هویت مجدد',mirror_incomplete:'تعداد snapshot و آینه CRM برابر نیست'};
 export function SepidyarV1OperationalDataDisclosure({resource,contactId}:Props){
  const [open,setOpen]=useState(false);
  const meta=config[resource];
@@ -49,12 +50,14 @@ export default function SepidyarV1OperationalDataPanel({resource,contactId}:Prop
    const detail=(event as CustomEvent<{resource?:string}>).detail;
    if(detail?.resource===resource)setRefresh(value=>value+1);
   };
+  const onFocus=()=>setRefresh(value=>value+1);
   window.addEventListener('crm:sepidyar-resource-updated',onResourceUpdated);
-  return()=>window.removeEventListener('crm:sepidyar-resource-updated',onResourceUpdated);
+  window.addEventListener('focus',onFocus);
+  return()=>{window.removeEventListener('crm:sepidyar-resource-updated',onResourceUpdated);window.removeEventListener('focus',onFocus);};
  },[resource]);
  useEffect(()=>{
   const controller=new AbortController();
-  setData(null);setError('');
+  setError('');
   const headers=new Headers();
   const token=getStaffBearerToken();if(token)headers.set('Authorization',`Bearer ${token}`);
   const query=new URLSearchParams({page:String(page),pageSize:'50'});
@@ -75,17 +78,20 @@ export default function SepidyarV1OperationalDataPanel({resource,contactId}:Prop
  return <section className="rounded-xl border border-crm-g200 bg-white p-4 shadow-sm" dir="rtl">
   <div className="flex flex-wrap items-start justify-between gap-3">
    <div><h3 className="text-sm font-bold text-crm-g900">{meta.title}</h3>
-    <p className="mt-1 text-xs text-crm-g500">داده مرجع سپیدیار؛ فقط‌خواندنی و جدا از اطلاعات دستی CRM و قیمت‌های A تا E</p></div>
+    <p className="mt-1 text-xs text-crm-g500">منبع مرجع سپیدیار V1؛ فقط‌خواندنی. داده ناموجود یا قدیمی به قیمت صفر یا گرید دیگر تبدیل نمی‌شود.</p></div>
    <button type="button" onClick={()=>setRefresh(x=>x+1)} className="inline-flex items-center gap-1 rounded-lg border border-crm-g200 px-3 py-2 text-xs"><RefreshCw size={14}/>بازخوانی</button>
   </div>
   {!data&&!error&&<p role="status" className="mt-3 text-xs text-crm-g500">در حال دریافت اطلاعات…</p>}
   {error&&<p role="alert" className="mt-3 flex items-center gap-2 rounded-lg bg-crm-danger-soft p-3 text-xs text-crm-danger"><AlertCircle size={15}/>{error}</p>}
   {data&&<>
-   <div className={'mt-3 rounded-lg p-3 text-xs '+(data.status==='ok'?'bg-crm-success-soft text-crm-success':'bg-crm-warning-soft text-crm-warning')}>
-    {statusText[data.status]??data.status} · {data.total.toLocaleString('fa-IR')} رکورد
-    {data.readAt&&' · آخرین دریافت: '+new Date(data.readAt).toLocaleString('fa-IR')}
-    {data.errorCode&&' · '+data.errorCode}
-   </div>
+   {(()=>{const last=Date.parse(String(data.lastSuccessAt||''));const stale=!Number.isFinite(last)||Date.now()-last>5*60*1000;const mismatch=data.mirrorStatus==='mismatch';const status=data.status==='ok'&&mismatch?'mirror_incomplete':data.status==='ok'&&stale?'stale':data.status;return <div className={'mt-3 rounded-lg p-3 text-xs '+(status==='ok'?'bg-crm-success-soft text-crm-success':'bg-crm-warning-soft text-crm-warning')}>
+    <div className="font-bold">{statusText[status]??status}</div>
+    <div className="mt-1">ردیف‌های مرجع قابل نمایش: {data.total.toLocaleString('fa-IR')}{data.sourceRowCount!==null&&data.sourceRowCount!==undefined?' · تعداد آخرین دریافت ثبت‌شده: '+data.sourceRowCount.toLocaleString('fa-IR'):''}{data.snapshotTracked?(data.snapshotRowCount!==null&&data.snapshotRowCount!==undefined?' · ردیف‌های snapshot: '+data.snapshotRowCount.toLocaleString('fa-IR'):' · snapshot نسل فعال: ثبت نشده'):''}</div>
+    <div className="mt-1">آخرین دریافت موفق: {dateLabel(data.lastSuccessAt)} · زمان ثبت داده: {dateLabel(data.readAt)}</div>
+    {mismatch&&<p className="mt-2 font-semibold">هشدار: تعداد snapshot سپیدار با ردیف‌های قابل نمایش CRM تطبیق ندارد؛ از این داده برای قیمت‌گذاری یا رزرو استفاده نکنید.</p>}
+    {data.status==='pending'&&<p className="mt-2">صفر بودن ردیف‌های محلی به معنی صفر بودن اطلاعات سپیدار نیست؛ تا ثبت snapshot موفق، داده منبع تأیید نشده است.</p>}
+    {data.syncEnabled===false&&<p className="mt-2 font-semibold">این اطلاعات صرفاً آخرین داده باقی‌مانده در CRM است؛ تا فعال‌شدن Sync و ثبت دریافت موفق جدید، برای قیمت‌گذاری یا رزرو قطعی قابل اتکا نیست.</p>}{data.syncState&&<div className="mt-1">وضعیت آخرین چرخه: {data.syncState} · نسل همگام‌سازی: {Number(data.generation||0).toLocaleString('fa-IR')}</div>}{data.errorCode&&<div className="mt-1">کد خطا: {data.errorCode}</div>}
+   </div>;})()}
    {data.records.length?<div className="mt-3 overflow-x-auto"><table className="w-full whitespace-nowrap text-right text-xs"><thead className="bg-crm-g50"><tr>{meta.columns.map(([key,label])=><th key={key} className="p-2 font-semibold">{label}</th>)}</tr></thead><tbody>
     {data.records.map((row,index)=><tr key={String(row.external_id??index)} className="border-b border-crm-g100">{meta.columns.map(([key])=><td key={key} className="p-2">{format(row[key])}</td>)}</tr>)}
    </tbody></table></div>:<p className="mt-3 text-xs text-crm-g500">{meta.empty}</p>}

@@ -35,6 +35,7 @@ interface SettingsViewProps {
   onRefreshBootstrap?: () => Promise<void>;
   onShowToast?: (msg: string, type?: 'success' | 'error') => void;
   session?: any;
+  onSelectTab?: (tab:SettingsTabId)=>void;
 }
 
 export default function SettingsView({
@@ -51,6 +52,7 @@ export default function SettingsView({
   onRefreshBootstrap,
   onShowToast,
   session,
+  onSelectTab,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
 
@@ -60,15 +62,16 @@ export default function SettingsView({
 
   return (
     <div
-      className="flex-1 flex h-full min-h-screen bg-[#F6F6F7] text-right font-sans overflow-hidden select-none"
+      className="flex-1 flex flex-col md:flex-row min-h-0 bg-crm-canvas text-right font-sans"
       dir="rtl"
     >
       <SettingsSidebar
         activeTab={activeTab}
-        onSelectTab={(tab) => setActiveTab(tab)}
+        onSelectTab={(tab) => onSelectTab ? onSelectTab(tab) : setActiveTab(tab)}
+        effectiveAuth={session?.effective}
       />
 
-      <div className="flex-1 flex flex-col overflow-y-auto custom-scrollbar">
+      <div className="flex-1 min-w-0 flex flex-col overflow-y-auto custom-scrollbar">
         {activeTab === 'sms' && (
           <SettingsSMSView
             initialSubTab={initialSMSSubTab}

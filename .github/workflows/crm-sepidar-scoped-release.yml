@@ -131,9 +131,26 @@ jobs:
       - name: Verify current CRM runtime contracts
         run: |
           npm --prefix crm run lint
-          node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/crm-api-session.test.ts crm/tests/crm-adopted-auth.test.ts crm/tests/sepidar-sync.test.ts crm/tests/website-inquiry-source.test.ts crm/tests/website-inquiry-import.test.ts
+          node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/crm-api-session.test.ts crm/tests/crm-adopted-auth.test.ts crm/tests/sepidar-sync.test.ts crm/tests/website-inquiry-source.test.ts crm/tests/website-inquiry-import.test.ts crm/tests/crm-document-origin.test.ts crm/tests/crm-workspace-navigation.test.ts crm/tests/crm-official-quotation-stock.test.ts crm/tests/crm-official-stock-commitment.test.ts crm/tests/crm-sepidar-proforma-amount-integrity.test.ts
       - name: Build exact CRM (no site asset prebuild)
         run: npm --prefix crm --ignore-scripts run build
+      - name: Install browser smoke dependency
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --legacy-peer-deps --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium
+      - name: Test built CRM workspace and document queue on desktop and mobile
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+        run: node crm/tests/crm-graphite-browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crm-graphite-qa-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/crm-graphite-qa/*.png
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Package current source and exact release revision
         env:
           REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -162,7 +179,8 @@ jobs:
           cp crm/database/migrations/0022_crm_contact_archiving.sql "$package/"
           cp crm/database/migrations/0023_crm_contact_source_description.sql "$package/"
           cp crm/database/migrations/0024_crm_inventory_source_binding_defaults.sql "$package/"
-          (cd "$package" && sha256sum "$bundle" 0015_crm_sepidyar_v1_all_reference_data.sql 0016_crm_sepidyar_v1_sales_documents.sql 0017_crm_sepidyar_v1_document_stocks.sql 0018_crm_sepidyar_v1_proforma_delivery.sql 0019_crm_inventory_reservation.sql 0020_crm_order_fulfillment.sql 0021_crm_sepidyar_v1_document_deletions.sql 0022_crm_contact_archiving.sql 0023_crm_contact_source_description.sql 0024_crm_inventory_source_binding_defaults.sql > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cp crm/database/migrations/0025_crm_official_stock_commitments.sql "$package/"
+          (cd "$package" && sha256sum "$bundle" 0015_crm_sepidyar_v1_all_reference_data.sql 0016_crm_sepidyar_v1_sales_documents.sql 0017_crm_sepidyar_v1_document_stocks.sql 0018_crm_sepidyar_v1_proforma_delivery.sql 0019_crm_inventory_reservation.sql 0020_crm_order_fulfillment.sql 0021_crm_sepidyar_v1_document_deletions.sql 0022_crm_contact_archiving.sql 0023_crm_contact_source_description.sql 0024_crm_inventory_source_binding_defaults.sql 0025_crm_official_stock_commitments.sql > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: sanatpish-crm-scoped-${{ github.event.pull_request.head.sha || github.sha }}

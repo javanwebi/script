@@ -8,6 +8,7 @@ import {
   createReservation,
   InventoryReservationError,
   releaseReservation,
+  listReservations,
   sellableStock,
   stockSummary,
 } from '../server/inventoryReservationService.ts';
@@ -163,6 +164,99 @@ test('expired reservations stop blocking stock', async () => {
   } finally {
     await cleanup();
   }
+});
+
+test('reservation ledger can be restricted to the exact visible customer dossiers', async () => {
+  const sku = 'CI-SCOPE-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 10);
+  const client = await database().connect();
+  try {
+    await client.query('BEGIN');
+    await createReservation(client, { binding, reservationCode: 'SCOPE-A-' + sku, sku, quantity: '1', contactId: 'contact-a' });
+    await createReservation(client, { binding, reservationCode: 'SCOPE-B-' + sku, sku, quantity: '1', contactId: 'contact-b' });
+    await client.query('COMMIT');
+    const onlyA = await listReservations(client, binding, 200, ['contact-a']);
+    const onlyB = await listReservations(client, binding, 200, ['contact-b']);
+    const none = await listReservations(client, binding, 200, []);
+    assert.equal(onlyA.length, 1);
+    assert.equal(onlyA[0].contact_id, 'contact-a');
+    assert.equal(onlyB.length, 1);
+    assert.equal(onlyB[0].contact_id, 'contact-b');
+    assert.deepEqual(none, []);
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally { client.release(); await cleanup(); }
+});
+
+test('order-linked reservations cannot exceed outstanding order-line quantity', async () => {
+  const sku = 'CI-ORDER-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 20);
+  const orderId = 'ORDER-' + randomUUID().slice(0, 8);
+  const reserveOrder = async (quantity: string, code: string) => {
+    const client = await database().connect();
+    try {
+      await client.query('BEGIN');
+      const row = await createReservation(client, {
+        binding, reservationCode: code, sku, quantity, orderId,
+        orderLineQuantity: '5', alreadySuppliedQuantity: '2',
+      });
+      await client.query('COMMIT');
+      return { ok: true as const, row };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      if (error instanceof InventoryReservationError) return { ok: false as const, code: error.code };
+      throw error;
+    } finally { client.release(); }
+  };
+  try {
+    assert.equal((await reserveOrder('2', 'ORD-A-' + sku)).ok, true);
+    assert.deepEqual(await reserveOrder('2', 'ORD-B-' + sku), { ok: false, code: 'ORDER_LINE_QUANTITY_EXCEEDED' });
+    assert.equal((await reserveOrder('1', 'ORD-C-' + sku)).ok, true);
+    assert.deepEqual(await reserveOrder('0.1', 'ORD-D-' + sku), { ok: false, code: 'ORDER_LINE_QUANTITY_EXCEEDED' });
+    const client = await database().connect();
+    try {
+      assert.equal(await sellableStock(client, binding, sku), '17');
+    } finally { client.release(); }
+  } finally { await cleanup(); }
+});
+
+test('decimal order-line reservation limits are compared exactly in PostgreSQL numeric', async () => {
+  const sku = 'CI-ORDER-DEC-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 1);
+  const orderId = 'ORDER-DEC-' + randomUUID().slice(0, 8);
+  const reserve = async (quantity: string, code: string) => {
+    const client = await database().connect();
+    try {
+      await client.query('BEGIN');
+      const row = await createReservation(client, {
+        binding, reservationCode: code, sku, quantity, orderId,
+        orderLineQuantity: '0.3', alreadySuppliedQuantity: '0.1',
+      });
+      await client.query('COMMIT');
+      return { ok: true as const, row };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      if (error instanceof InventoryReservationError) return { ok: false as const, code: error.code };
+      throw error;
+    } finally { client.release(); }
+  };
+  try {
+    assert.equal((await reserve('0.2', 'ORD-DEC-A-' + sku)).ok, true);
+    assert.deepEqual(await reserve('0.001', 'ORD-DEC-B-' + sku), { ok: false, code: 'ORDER_LINE_QUANTITY_EXCEEDED' });
+  } finally { await cleanup(); }
+});
+
+test('order-linked reservation requires exact outstanding line context', async () => {
+  const client = await database().connect();
+  try {
+    await client.query('BEGIN');
+    await assert.rejects(
+      createReservation(client, { binding, reservationCode: 'ORD-NO-CONTEXT', sku: 'CI-ORDER-CTX', quantity: '1', orderId: 'ORDER-CTX' }),
+      (error: any) => error instanceof InventoryReservationError && error.code === 'ORDER_LINE_CONTEXT_REQUIRED'
+    );
+    await client.query('ROLLBACK');
+  } finally { client.release(); }
 });
 
 test('invalid quantities and SKUs are rejected before any write', async () => {

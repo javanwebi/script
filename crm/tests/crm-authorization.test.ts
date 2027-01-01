@@ -12,7 +12,7 @@ import {
   resolveCrmNonStaffEndpoint,
   scopeCrmResponse,
 } from '../server/authorization.ts';
-import type { EffectiveStaffContext } from '../server/auth.ts';
+import { canEditFinanceSettings, type EffectiveStaffContext } from '../server/auth.ts';
 
 const db = (extra: Record<string, unknown> = {}) => ({
   users: [
@@ -60,6 +60,13 @@ const salesA = staff('u-sales-a', 'Sales A', {
   contacts: ['view', 'edit'], orders: ['view'], sms: ['view'], supply: ['view'], shipping: ['view'], returns: ['view'],
 });
 
+test('bank and payment settings require finance edit permission', () => {
+  assert.equal(canEditFinanceSettings(staff('u-sales-a', 'Sales A', { settings: ['view', 'edit'] })), false);
+  assert.equal(canEditFinanceSettings(staff('u-finance', 'Finance', { finance: ['view'] })), false);
+  assert.equal(canEditFinanceSettings(staff('u-finance', 'Finance', { finance: ['edit'] })), true);
+  assert.equal(canEditFinanceSettings(staff('u-sales-a', 'Admin', {}, 'all', true)), true);
+});
+
 test('endpoint policy inventory has no duplicate method/path entries', () => {
   const keys = CRM_ENDPOINT_POLICIES.map((entry) => `${entry.method} ${entry.path}`);
   assert.equal(new Set(keys).size, keys.length, 'duplicate policies can shadow later authorization rules');
@@ -72,6 +79,7 @@ test('all active staff CRM route registrations are covered by the explicit endpo
     new URL('../server/adoptedAuth.ts', import.meta.url),
     new URL('../server/routes/operationsRoutes.ts', import.meta.url),
     new URL('../server/routes/financeSupplyRoutes.ts', import.meta.url),
+    new URL('../server/routes/inventoryReservationRoutes.ts', import.meta.url),
     new URL('../server/routes/crmModulesRoutes.ts', import.meta.url),
     new URL('../server/routes/dossierRoutes.ts', import.meta.url),
     new URL('../server/routes/sepidarCustomerImportRoutes.ts', import.meta.url),
@@ -100,6 +108,7 @@ test('SMS inbound webhook requires a configured secret and compares it safely', 
   assert.equal(isSmsWebhookSecretValid('gateway-secret', ''), false);
   assert.equal(isSmsWebhookSecretValid('', 'gateway-secret'), false);
   assert.equal(resolveCrmNonStaffEndpoint('POST', '/api/webhooks/sms/inbound')?.guard, 'sms-webhook-secret-or-staff-permission');
+  assert.equal(resolveCrmNonStaffEndpoint('GET', '/api/v1/portal/customer/crm%3Acustomer-a/sepidar-sales-documents')?.guard, 'website-api-key');
 });
 
 test('unknown internal routes fail closed', () => {
@@ -123,6 +132,42 @@ test('direct API authorization denies staff without module permission and retain
   const financeEnabled = staff('u-finance', 'Finance', { finance: ['view', 'view_financials'] });
   assert.equal(authorizeCrmEndpoint('GET', '/api/crm/finance/overview', financeEnabled, undefined, state).allowed, true);
   assert.equal(authorizeCrmEndpoint('PUT', '/api/integrations/accounting/config', financeReadOnly, undefined, state).allowed, false);
+  const settingsReader = staff('u-settings-read', 'Settings Reader', { settings: ['view'] });
+  const settingsEditor = staff('u-settings-edit', 'Settings Editor', { settings: ['view', 'edit'] });
+  assert.equal(authorizeCrmEndpoint('PUT', '/api/crm/settings/lists', settingsReader, undefined, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('PUT', '/api/crm/settings/lists', settingsEditor, undefined, state).allowed, true);
+});
+
+test('inventory reservation endpoints are restricted to warehouse supply permissions', () => {
+  const state = db();
+  const warehouseReader = staff('u-warehouse', 'Warehouse', { supply: ['view'] });
+  const warehouseOperator = staff('u-warehouse', 'Warehouse', { supply: ['view', 'create', 'edit'] });
+  const financeOnly = staff('u-finance', 'Finance', { finance: ['view', 'approve'] });
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/inventory/reservations', warehouseReader, undefined, state).allowed, true);
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/inventory/reservable-orders', warehouseReader, undefined, state).allowed, true);
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/inventory/reservable-orders', financeOnly, undefined, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/inventory/reservations', financeOnly, undefined, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('POST', '/api/crm/inventory/reservations', warehouseReader, undefined, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('POST', '/api/crm/inventory/reservations', warehouseOperator, undefined, state).allowed, true);
+  assert.equal(authorizeCrmEndpoint('PATCH', '/api/crm/inventory/reservations/rsv-1', warehouseReader, { params: { id: 'rsv-1' } } as any, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('PATCH', '/api/crm/inventory/reservations/rsv-1', warehouseOperator, { params: { id: 'rsv-1' } } as any, state).allowed, true);
+});
+
+test('fulfillment and exit-check routes separate shipping view, create and edit permissions',()=>{
+  const state=db();
+  const shippingReader=staff('shipping-reader','Shipping Reader',{shipping:['view']});
+  const shippingCreator=staff('shipping-creator','Shipping Creator',{shipping:['view','create']});
+  const shippingEditor=staff('shipping-editor','Shipping Editor',{shipping:['view','edit']});
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/fulfillment/tasks',shippingReader,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('POST','/api/crm/fulfillment/tasks',shippingReader,undefined,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('POST','/api/crm/fulfillment/tasks',shippingCreator,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('PATCH','/api/crm/fulfillment/tasks/task-1',shippingEditor,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/fulfillment/tasks/task-1/items',shippingReader,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('PATCH','/api/crm/fulfillment/tasks/task-1/items/item-1',shippingReader,undefined,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('PATCH','/api/crm/fulfillment/tasks/task-1/items/item-1',shippingEditor,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/warehouse/exit-checks',shippingReader,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('POST','/api/crm/warehouse/exit-checks',shippingCreator,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('PATCH','/api/crm/warehouse/exit-checks/check-1',shippingEditor,undefined,state).allowed,true);
 });
 
 test('Sepidar operational reads independently require price or supply view permission',()=>{
@@ -206,6 +251,17 @@ test('bootstrap response removes other salesperson customer and child data (incl
   const fullScopeWithoutContactRead = staff('u-sales-a', 'Sales A', {}, 'all');
   const deniedModuleBootstrap = scopeCrmResponse('/api/crm/bootstrap', { contacts: state.contacts }, fullScopeWithoutContactRead, state);
   assert.deepEqual(deniedModuleBootstrap.contacts, []);
+});
+
+test('settings bootstrap never exposes payment account configuration without finance visibility', () => {
+  const state = db();
+  const settingsOnly = staff('u-sales-a', 'Sales A', { settings: ['view'] }, 'all');
+  const financeViewer = staff('u-finance', 'Finance', { settings: ['view'], finance: ['view'] }, 'all');
+  const payload = { settingsLists: { lostReasons: [], paymentSettings: { bankAccounts: [{ id: 'bank-1', cardNumber: '****1808' }] } } };
+  const hidden = scopeCrmResponse('/api/crm/bootstrap', payload, settingsOnly, state);
+  assert.deepEqual(hidden.settingsLists, { lostReasons: [] });
+  const visible = scopeCrmResponse('/api/crm/bootstrap', payload, financeViewer, state);
+  assert.equal(visible.settingsLists.paymentSettings.bankAccounts[0].id, 'bank-1');
 });
 
 test('department scope includes colleagues but not another department; unlinked child data defaults hidden', () => {

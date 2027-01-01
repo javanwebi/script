@@ -17,7 +17,8 @@ import {
 } from './types';
 import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem, type CrmSearchResult } from './components/TopHeader';
-import { canViewModule, workspaceTitle, visibleSalesWorkflow, activeSalesWorkflow } from './navigation';
+import { canViewModule, canAct, workspaceTitle, permittedWorkspaceRoute, routeFromHash, settingsRouteForTab, settingsTabForRoute } from './navigation';
+import type { SettingsTabId } from './components/settings/types';
 import AuthGate from './components/AuthGate';
 import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
 import { FormScopedDirtyTracker } from './services/formScopedDirtyTracker';
@@ -46,7 +47,6 @@ const DealModal = lazy(() => import('./components/DealModal'));
 const DealDetailDrawer = lazy(() => import('./components/DealDetailDrawer'));
 const ActivityModal = lazy(() => import('./components/ActivityModal'));
 const FilterDrawer = lazy(() => import('./components/FilterDrawer'));
-const OtherModulesView = lazy(() => import('./components/OtherModulesView'));
 const CardsView = lazy(() => import('./components/CardsView'));
 const ActivitiesView = lazy(() => import('./components/ActivitiesView'));
 const ContactsView = lazy(() => import('./components/ContactsView'));
@@ -75,6 +75,7 @@ const MODULE_PAGE_CONFIGS: Record<string, ModulePageConfig> = {
   shipments: { module: 'shipments', key: 'shipments', title: 'مرسوله‌ها', filterField: 'status', filterLabel: 'وضعیت ارسال', filterOptions: [{ value: 'preparing', label: 'آماده‌سازی' }, { value: 'ready', label: 'آماده ارسال' }, { value: 'in_transit', label: 'در مسیر' }, { value: 'delivered', label: 'تحویل‌شده' }, { value: 'delayed', label: 'با تأخیر' }, { value: 'cancelled', label: 'لغوشده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'code', label: 'شماره مرسوله' }, { value: 'orderNumber', label: 'شماره سفارش' }] },
   returns: { module: 'returns', key: 'returns', title: 'مرجوعی‌ها', filterField: 'status', filterLabel: 'وضعیت مرجوعی', filterOptions: [{ value: 'open', label: 'باز' }, { value: 'inspecting', label: 'در حال بررسی' }, { value: 'approved', label: 'تأییدشده' }, { value: 'rejected', label: 'ردشده' }, { value: 'completed', label: 'تکمیل‌شده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'code', label: 'شماره مرجوعی' }] },
   finance: { module: 'payments', key: 'payments', title: 'پرداخت‌ها', filterField: 'verificationStatus', filterLabel: 'تأیید مالی', filterOptions: [{ value: 'pending', label: 'منتظر بررسی' }, { value: 'approved', label: 'تأییدشده' }, { value: 'rejected', label: 'ردشده' }], sorts: [{ value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'paidDateJalali', label: 'تاریخ پرداخت' }, { value: 'amount', label: 'مبلغ' }, { value: 'verificationStatus', label: 'وضعیت تأیید' }] },
+  'finance-cheques': { module:'cheques',key:'cheques',title:'چک‌ها و اقساط',filterField:'status',filterLabel:'وضعیت چک',filterOptions:[{value:'pending',label:'در انتظار'},{value:'overdue',label:'سررسید گذشته'},{value:'cleared',label:'وصول‌شده'},{value:'bounced',label:'برگشتی'}],sorts:[{value:'dueDateIso',label:'سررسید'},{value:'createdAt',label:'تاریخ ثبت'}] },
   activities: { module: 'activities', key: 'activities', title: 'فعالیت‌ها و پیگیری‌ها', filterField: 'isDone', filterLabel: 'وضعیت پیگیری', filterOptions: [{ value: 'false', label: 'باز' }, { value: 'true', label: 'انجام‌شده' }], sorts: [{ value: 'dueDate', label: 'موعد' }, { value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'title', label: 'عنوان' }] },
 };
 
@@ -104,9 +105,16 @@ export default function App() {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(() =>
     typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches,
   );
-  const [activeNavModule, setActiveNavModule] = useState('workspace');
-  const [sepidarQueueBadgeCount, setSepidarQueueBadgeCount] = useState(0);
+  const [activeNavModule, setNavRoute] = useState(() => typeof window==='undefined'?'workspace':routeFromHash(window.location.hash));
+  const [sepidarQueueSummary, setSepidarQueueSummary] = useState<{configured:boolean; stats:{needsReview:number; readyToSend:number; unmatched:number; revisionRequested:number}} | null>(null);
+  const [sepidarQueueError, setSepidarQueueError] = useState(false);
+  const [sepidarInitialStatus, setSepidarInitialStatus] = useState('');
+  const sepidarQueueBadgeCount = !sepidarQueueError && sepidarQueueSummary?.configured
+    ? Object.values(sepidarQueueSummary.stats).reduce((sum, value) => sum + value, 0) : 0;
   const [activeDossier, setActiveDossier] = useState<ActiveDossierTarget | null>(null);
+  const dossierTrailRef=useRef<{target:ActiveDossierTarget;snapshot:{type:DossierEntityType;record:any}|null}[]>([]);
+  const pageSnapshotRef=useRef<{module:string;data:any[]}|null>(null);
+  const dossierSnapshotRef=useRef<{type:DossierEntityType;record:any}|null>(null);
 
   // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
@@ -172,15 +180,44 @@ export default function App() {
     return () => setOnUnauthorizedHandler(null);
   }, []);
 
+  const setActiveNavModule = useCallback((requested:string)=>{
+    if(!session)return;
+    const route=permittedWorkspaceRoute(requested,session.effective);
+    if(!route){showToast('این بخش در دسترس نقش شما نیست.','error');return;}
+    dossierTrailRef.current=[];dossierSnapshotRef.current=null;
+    setActiveDossier(null);setIsEditingPipeline(false);
+    setNavRoute(route);
+    if(routeFromHash(window.location.hash)!==route)window.history.pushState(null,'','#crm/'+route);
+  },[session,showToast]);
+
+  useEffect(()=>{
+    if(!session)return;
+    const restore=()=>{
+      const route=permittedWorkspaceRoute(routeFromHash(window.location.hash),session.effective)||'workspace';
+      dossierTrailRef.current=[];dossierSnapshotRef.current=null;
+      setActiveDossier(null);setIsEditingPipeline(false);setNavRoute(route);
+    };
+    window.addEventListener('popstate',restore);
+    window.addEventListener('hashchange',restore);
+    return ()=>{window.removeEventListener('popstate',restore);window.removeEventListener('hashchange',restore);};
+  },[session]);
+
+  const closeDossier=useCallback(()=>{
+    const previous=dossierTrailRef.current.pop();
+    dossierSnapshotRef.current=previous?.snapshot||null;
+    setActiveDossier(previous?.target||null);
+  },[]);
+
   const openDossier = useCallback((entityType: DossierEntityType, entityId: string) => {
-    setActiveDossier({ entityType, entityId });
-    setSelectedDealForDetail(null);
-    setIsEditingPipeline(false);
-    if (entityType === 'contact') setActiveNavModule('contacts');
-    else if (entityType === 'deal') setActiveNavModule('deals');
-    else if (entityType === 'order') setActiveNavModule('orders');
-    else if (entityType === 'proforma') setActiveNavModule('proformas');
-  }, []);
+    const module={contact:'contacts',deal:'deals',order:'orders',proforma:'proformas'}[entityType] as 'contacts'|'deals'|'orders'|'proformas';
+    if(!session||!canViewModule(session.effective,module)){showToast('پرونده در دسترس نقش شما نیست.','error');return;}
+    if(activeDossier?.entityType===entityType&&activeDossier.entityId===entityId)return;
+    if(activeDossier)dossierTrailRef.current.push({target:activeDossier,snapshot:dossierSnapshotRef.current});
+    const page=pageSnapshotRef.current;
+    dossierSnapshotRef.current=page?.module===module?{type:entityType,record:page.data.find(row=>row.id===entityId)}:null;
+    setActiveDossier({ entityType, entityId, returnModule:activeNavModule });
+    setSelectedDealForDetail(null);setIsEditingPipeline(false);
+  }, [session,activeDossier,activeNavModule,showToast]);
 
   const isRecordPinned = useCallback(
     (entityType: DossierEntityType, entityId: string) =>
@@ -277,16 +314,17 @@ export default function App() {
     formDirtyTrackerRef.current.reset(activeFormIdRef.current);
     editedControlsRef.current.clear();
     setHasUnsavedChanges(false);
-    setActiveDossier(null);
-    setActiveNavModule('workspace');
+    setActiveDossier(null);dossierTrailRef.current=[];dossierSnapshotRef.current=null;
+    setNavRoute(permittedWorkspaceRoute(routeFromHash(window.location.hash),session.effective)||'workspace');
     setBootError(null);
     setIsBootLoading(!hasBootstrapRef.current);
     setRefreshState('fresh');
     void refreshBootstrap();
   }, [session?.token, refreshBootstrap]);
 
-  const activeModulePageConfig = activeDossier ? null : getModulePageConfig(activeNavModule);
+  const activeModulePageConfig = session&&permittedWorkspaceRoute(activeNavModule,session.effective)?getModulePageConfig(activeNavModule):null;
   const modulePage = useModuleDataPage(activeModulePageConfig, session?.token || null, bootstrap?.meta?.updatedAt);
+  pageSnapshotRef.current=modulePage.result;
 
   // Track edits independently of focus. A successful write clears the dirty
   // marker only if the user has not edited again since that write began.
@@ -568,7 +606,8 @@ export default function App() {
     setAuthToken(null);
     setSession(null);
     setBootstrap(null);
-    setActiveNavModule('workspace');
+    setNavRoute('workspace');setActiveDossier(null);dossierTrailRef.current=[];dossierSnapshotRef.current=null;
+    if(window.location.hash.startsWith('#crm/'))window.history.replaceState(null,'',window.location.pathname+window.location.search);
   };
 
   // Derived data from bootstrap
@@ -612,33 +651,53 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!session) {
-      setSepidarQueueBadgeCount(0);
+    if (!session || !canViewModule(session.effective, 'proformas')) {
+      setSepidarQueueSummary(null);
+      setSepidarQueueError(false);
       return;
     }
-    let active = true;
+    let controller: AbortController | null = null;
     const refreshSepidarQueueCount = async () => {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
       try {
-        const result = await crmApi.sepidarProformaQueue(1);
-        if (active) setSepidarQueueBadgeCount(
-          (result.stats?.needsReview || 0) + (result.stats?.readyToSend || 0) + (result.stats?.unmatched || 0) + (result.stats?.revisionRequested || 0)
-        );
+        const result = await crmApi.sepidarProformaQueue(1, '', '', request.signal);
+        if (!request.signal.aborted) {
+          setSepidarQueueSummary({
+            configured: result.configured !== false,
+            stats: {
+              needsReview: result.stats?.needsReview ?? 0,
+              readyToSend: result.stats?.readyToSend ?? 0,
+              unmatched: result.stats?.unmatched ?? 0,
+              revisionRequested: result.stats?.revisionRequested ?? 0,
+            },
+          });
+          setSepidarQueueError(false);
+        }
       } catch {
-        if (active) setSepidarQueueBadgeCount(0);
+        if (!request.signal.aborted) setSepidarQueueError(true);
       }
     };
-    void refreshSepidarQueueCount();
     let debounce: number | undefined;
     const schedule = () => { window.clearTimeout(debounce); debounce = window.setTimeout(() => void refreshSepidarQueueCount(), 200); };
+    void refreshSepidarQueueCount();
     window.addEventListener('crm:sepidyar-resource-updated', schedule);
+    window.addEventListener('crm:sepidar-queue-updated', schedule);
     window.addEventListener('focus', schedule);
     return () => {
-      active = false;
+      controller?.abort();
       window.clearTimeout(debounce);
       window.removeEventListener('crm:sepidyar-resource-updated', schedule);
+      window.removeEventListener('crm:sepidar-queue-updated', schedule);
       window.removeEventListener('focus', schedule);
     };
-  }, [session?.token, bootstrap?.meta?.updatedAt]);
+  }, [session?.token, session?.effective, bootstrap?.meta?.updatedAt]);
+
+  // Reopening the queue from the menu uses its default action inbox.
+  useEffect(() => {
+    if (activeNavModule !== 'sepidar-proforma-queue') setSepidarInitialStatus('');
+  }, [activeNavModule]);
 
   const proformasBadgeCount = salesMetrics?.proformasNeedingAction.length || 0;
   const inquiriesBadgeCount = salesMetrics?.inquiriesNeedingAction.length || 0;
@@ -1066,6 +1125,7 @@ export default function App() {
           onToggleSidebar={() => setIsSidebarExpanded(!isSidebarExpanded)}
           onOpenQuickAdd={(type) => {
             if (type === 'deal') {
+              if(!canAct(session.effective,'deals','create'))return;
               setEditingDeal(null);
               setIsAddDealModalOpen(true);
               return;
@@ -1074,8 +1134,8 @@ export default function App() {
             setActiveNavModule(type === 'activity' ? 'activities' : 'contacts');
             if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
           }}
-          onOpenQuickSale={canViewModule(session.effective, 'inquiries') ? () => setIsQuickSaleOpen(true) : undefined}
-          onOpenQuickCallLog={canViewModule(session.effective, 'activities') ? () => setIsQuickCallLogOpen(true) : undefined}
+          onOpenQuickSale={canAct(session.effective, 'inquiries','create') ? () => setIsQuickSaleOpen(true) : undefined}
+          onOpenQuickCallLog={canAct(session.effective, 'activities','create') ? () => setIsQuickCallLogOpen(true) : undefined}
           onSearchQuery={(q) => setSearchQuery(q)}
           searchQuery={searchQuery}
           notifications={liveNotifications}
@@ -1118,23 +1178,6 @@ export default function App() {
           </div>
         )}
 
-        {!activeDossier && activeSalesWorkflow(activeNavModule) && (
-          <nav className="crm-sales-workflow" aria-label="مسیر کاری فروش">
-            <div className="crm-sales-workflow-inner">
-              <span className="crm-sales-workflow-label">مسیر کار فروش</span>
-              <div className="crm-sales-workflow-steps">
-                {visibleSalesWorkflow(session.effective).map(step => (
-                  <button key={step.id} type="button"
-                    aria-current={activeSalesWorkflow(activeNavModule) === step.id ? 'page' : undefined}
-                    onClick={() => { if (activeSalesWorkflow(activeNavModule) !== step.id) { setActiveNavModule(step.id); setActiveDossier(null); setIsEditingPipeline(false); } }}>
-                    {step.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </nav>
-        )}
-
         {!activeDossier && activeModulePageConfig && activeNavModule !== 'proformas' && activeNavModule !== 'contacts' && <ModulePageToolbar
           config={activeModulePageConfig}
           primaryFilter={activeModulePageConfig.module === 'orders' ? { field: 'channelGroup', label: 'کانال ثبت سفارش', options: [
@@ -1167,7 +1210,7 @@ export default function App() {
               };
 
               if (activeDossier.entityType === 'contact') {
-                const contact = contacts.find((c) => c.id === activeDossier.entityId);
+                const contact = contacts.find((c) => c.id === activeDossier.entityId) || (dossierSnapshotRef.current?.type==='contact'&&dossierSnapshotRef.current.record?.id===activeDossier.entityId?dossierSnapshotRef.current.record:undefined);
                 if (contact) {
                   return (
                     <CustomerDossierPage
@@ -1183,7 +1226,7 @@ export default function App() {
                           contact.companyName || contact.mobile
                         )
                       }
-                      onBack={() => setActiveDossier(null)}
+                      onBack={closeDossier}
                       onRefresh={refreshBootstrap}
                       onOpenDossier={openDossier}
                       onOpenQuickSale={() => setIsQuickSaleOpen(true)}
@@ -1198,7 +1241,7 @@ export default function App() {
               }
 
               if (activeDossier.entityType === 'deal') {
-                const deal = deals.find((d) => d.id === activeDossier.entityId);
+                const deal = deals.find((d) => d.id === activeDossier.entityId) || (dossierSnapshotRef.current?.type==='deal'&&dossierSnapshotRef.current.record?.id===activeDossier.entityId?dossierSnapshotRef.current.record:undefined);
                 if (deal) {
                   const dealPipe =
                     pipelines.find((p) => p.id === deal.pipelineId) || currentPipeline;
@@ -1216,7 +1259,7 @@ export default function App() {
                           deal.customerName
                         )
                       }
-                      onBack={() => setActiveDossier(null)}
+                      onBack={closeDossier}
                       onRefresh={refreshBootstrap}
                       onMoveDeal={handleMoveDeal}
                       onOpenEditModal={(d) => {
@@ -1238,7 +1281,7 @@ export default function App() {
               if (activeDossier.entityType === 'order') {
                 const order = (bootstrap.orders || []).find(
                   (o: any) => o.id === activeDossier.entityId
-                );
+                ) || (dossierSnapshotRef.current?.type==='order'&&dossierSnapshotRef.current.record?.id===activeDossier.entityId?dossierSnapshotRef.current.record:undefined);
                 if (order) {
                   return (
                     <OrderDossierPage
@@ -1256,7 +1299,7 @@ export default function App() {
                           order.customerName
                         )
                       }
-                      onBack={() => setActiveDossier(null)}
+                      onBack={closeDossier}
                       onRefresh={refreshBootstrap}
                       onOpenDossier={openDossier}
                       onShowToast={showToast}
@@ -1266,7 +1309,7 @@ export default function App() {
               }
 
               if (activeDossier.entityType === 'proforma') {
-                const pf = proformas.find((p) => p.id === activeDossier.entityId);
+                const pf = proformas.find((p) => p.id === activeDossier.entityId) || (dossierSnapshotRef.current?.type==='proforma'&&dossierSnapshotRef.current.record?.id===activeDossier.entityId?dossierSnapshotRef.current.record:undefined);
                 if (pf) {
                   return (
                     <ProformaDossierPage
@@ -1283,7 +1326,7 @@ export default function App() {
                           pf.buyer?.companyName || pf.buyer?.name
                         )
                       }
-                      onBack={() => setActiveDossier(null)}
+                      onBack={closeDossier}
                       onRefresh={refreshBootstrap}
                       onOpenDossier={openDossier}
                       onShowToast={showToast}
@@ -1291,6 +1334,7 @@ export default function App() {
                   );
                 }
               }
+              return <main className="crm-page"><section className="crm-section p-5"><h2 className="text-lg font-semibold">پرونده در دسترس نیست</h2><p className="text-sm text-crm-ink-muted my-3">ممکن است رکورد حذف شده، از محدوده دسترسی خارج شده یا هنوز بارگذاری نشده باشد.</p><button type="button" className="btn-secondary" onClick={closeDossier}>بازگشت به مسیر قبلی</button></section></main>;
             }
             return null;
           })() || (
@@ -1302,11 +1346,17 @@ export default function App() {
                 onNavigate={(mod) => setActiveNavModule(mod)}
                 onOpenQuickSale={() => setIsQuickSaleOpen(true)}
                 onRefresh={refreshBootstrap}
+                sepidarQueueSummary={sepidarQueueSummary}
+                sepidarQueueError={sepidarQueueError}
+                onOpenSepidarQueue={(status) => {
+                  setSepidarInitialStatus(status);
+                  setActiveNavModule('sepidar-proforma-queue');
+                }}
               />
             </main>
-          ) : activeNavModule === 'warehouse-ops' ? (
+          ) : ['warehouse-ops','warehouse-exit'].includes(activeNavModule) ? (
             <main className="flex-1 overflow-auto">
-              <WarehouseOperationsView onShowToast={showToast} />
+              <WarehouseOperationsView key={activeNavModule} effectiveAuth={session.effective} initialTab={activeNavModule==='warehouse-exit'?'exit':undefined} onShowToast={showToast} />
             </main>
           ) : activeNavModule === 'documents-center' ? (
             <main className="flex-1 overflow-auto">
@@ -1318,6 +1368,7 @@ export default function App() {
                 key={activeNavModule}
                 workspace={activeNavModule === 'inquiries-online' ? 'website' : activeNavModule === 'inquiries-direct' ? 'direct' : activeNavModule === 'inquiries-other' ? 'other' : 'all'}
                 bootstrap={bootstrap}
+                session={session}
                 onRefresh={refreshBootstrap}
                 onNavigate={(mod) => setActiveNavModule(mod)}
                 onOpenProforma={(proformaId) => openDossier('proforma', proformaId)}
@@ -1345,11 +1396,15 @@ export default function App() {
                 onNavigate={(mod) => setActiveNavModule(mod)}
               />
             </main>
-          ) : (activeNavModule === 'finance' || activeNavModule === 'finance-approvals') ? (
+          ) : (activeNavModule === 'finance' || activeNavModule.startsWith('finance-')) ? (
             <main className="flex-1 overflow-auto">
               <FinanceView
+                key={activeNavModule}
+                initialTab={activeNavModule==='finance-cheques'?'cheques':activeNavModule==='finance-credit'?'credit':activeNavModule==='finance-ledger'?'ledger':'payments'}
+                onNavigate={setActiveNavModule}
                 bootstrap={bootstrap}
-                paginatedPayments={activeModulePageConfig?.key === 'payments' ? modulePageRecords || undefined : undefined}
+                paginatedPayments={activeModulePageConfig?.key === 'payments' ? modulePageRecords || [] : undefined}
+                paginatedCheques={activeModulePageConfig?.key === 'cheques' ? modulePageRecords || [] : undefined}
                 session={session}
                 onRefresh={refreshBootstrap}
                 onOpenDossier={(type, id) => openDossier(type, id)}
@@ -1417,7 +1472,7 @@ export default function App() {
 
                   {viewMode === 'list' && (
                     <ListView
-                      deals={deals}
+                      deals={dealsForActiveList}
                       stages={stages}
                       pipelines={pipelines}
                       onDealClick={(deal) => openDossier('deal', deal.id)}
@@ -1513,6 +1568,7 @@ export default function App() {
         />}
                 proformas={activeModulePageConfig?.key === 'proformas' ? (modulePageRecords || []) as typeof proformas : proformas}
                 allProformas={proformas}
+                session={session}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}
                 sanatpishConfig={bootstrap.sanatpishConfig}
@@ -1529,6 +1585,8 @@ export default function App() {
           ) : activeNavModule === 'sepidar-proforma-queue' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <SepidarProformaQueueView
+                initialStatus={sepidarInitialStatus}
+                canViewContacts={canViewModule(session.effective,'contacts')}
                 canReview={session.effective.isSuperAdmin||Boolean(session.effective.permissions.proformas?.includes('edit'))}
                 onShowToast={(msg, type) => showToast(msg, type)}
                 onOpenDossier={(contactId) => openDossier('contact', contactId)}
@@ -1538,20 +1596,33 @@ export default function App() {
             <main className="flex-1 overflow-auto"><SepidarConnectionView /></main>
           ) : activeNavModule === 'integrations' ? (
             <main className="flex-1 overflow-auto flex flex-col">
-              <IntegrationsView
-                accountingConfig={bootstrap.accountingConfig}
-                accountingLogs={bootstrap.accountingLogs}
-                websiteIntegration={bootstrap.websiteIntegration}
-                sanatpishConfig={bootstrap.sanatpishConfig}
-                syncState={bootstrap.syncState}
-                apiAuditLogs={apiAuditLogs}
-                contacts={contacts}
-                priceListItems={priceListItems}
-                deals={deals}
-                dbMeta={bootstrap.meta}
-                onRefreshBootstrap={refreshBootstrap}
-                onShowToast={(msg, type) => showToast(msg, type)}
-              />
+              {bootstrap.accountingConfig?.endpoints && bootstrap.accountingConfig?.fieldMapping &&
+                Array.isArray(bootstrap.accountingLogs) &&
+                Array.isArray(bootstrap.websiteIntegration?.subscribedEvents) &&
+                Array.isArray(bootstrap.websiteIntegration?.apiKeys) &&
+                Array.isArray(bootstrap.websiteIntegration?.webhookLogs) &&
+                Array.isArray(bootstrap.sanatpishConfig?.connectedScopes) ? (
+                <IntegrationsView
+                  accountingConfig={bootstrap.accountingConfig}
+                  accountingLogs={bootstrap.accountingLogs}
+                  websiteIntegration={bootstrap.websiteIntegration}
+                  sanatpishConfig={bootstrap.sanatpishConfig}
+                  syncState={bootstrap.syncState?.stats ? bootstrap.syncState : undefined}
+                  apiAuditLogs={apiAuditLogs}
+                  contacts={contacts}
+                  priceListItems={priceListItems}
+                  deals={deals}
+                  dbMeta={bootstrap.meta}
+                  onRefreshBootstrap={refreshBootstrap}
+                  onShowToast={(msg, type) => showToast(msg, type)}
+                />
+              ) : (
+                <section role="status" className="m-4 rounded-xl border border-crm-g200 bg-crm-g50 p-5 text-sm leading-7 text-crm-g700">
+                  <p className="font-bold text-crm-g900">تنظیمات اتصالات در دسترس نیست.</p>
+                  <p>اطلاعات کامل از سرور دریافت نشده یا دسترسی این نقش محدود است. تنظیمات ناقص ذخیره نمی‌شوند.</p>
+                  <button type="button" onClick={() => void refreshBootstrap()} className="mt-3 rounded-lg border border-crm-g300 px-3 py-1.5 font-semibold">دریافت دوباره اطلاعات</button>
+                </section>
+              )}
             </main>
           ) : activeNavModule === 'activities' ? (
             <main className="flex-1 overflow-auto flex flex-col">
@@ -1610,6 +1681,8 @@ export default function App() {
           ) : activeNavModule.startsWith('analytics') ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <AnalyticsView
+                effectiveAuth={session.effective}
+                onNavigate={setActiveNavModule}
                 deals={deals}
                 pipelines={pipelines}
                 stages={stages}
@@ -1636,25 +1709,9 @@ export default function App() {
           ) : activeNavModule === 'settings' || activeNavModule.startsWith('settings') ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <SettingsView
-                initialTab={
-                  activeNavModule === 'settings-import'
-                    ? 'import'
-                    : activeNavModule === 'settings-export'
-                    ? 'export'
-                    : activeNavModule === 'settings-lostReasons'
-                    ? 'lostReasons'
-                    : activeNavModule === 'settings-leadSources'
-                    ? 'leadSources'
-                    : activeNavModule === 'settings-contacts'
-                    ? 'contacts'
-                    : activeNavModule === 'settings-automation'
-                    ? 'automation'
-                    : activeNavModule === 'settings-reservation'
-                    ? 'reservation'
-                    : activeNavModule === 'settings-system'
-                    ? 'baseSettings'
-                    : 'sms'
-                }
+                initialTab={settingsTabForRoute(activeNavModule) as SettingsTabId}
+                onSelectTab={tab=>setActiveNavModule(settingsRouteForTab(tab))}
+                session={session}
                 bootstrap={bootstrap}
                 contacts={contacts}
                 priceLists={priceLists}
@@ -1673,21 +1730,7 @@ export default function App() {
             </main>
           ) : (
             <main className="flex-1 overflow-auto">
-              <OtherModulesView
-                moduleId={activeNavModule}
-                deals={deals}
-                pipelines={pipelines}
-                stages={stages}
-                onBackToDeals={() => {
-                  setActiveNavModule('deals');
-                  setIsEditingPipeline(false);
-                }}
-                onOpenDeal={(deal) => openDossier('deal', deal.id)}
-                onOpenAddDeal={() => {
-                  setEditingDeal(null);
-                  setIsAddDealModalOpen(true);
-                }}
-              />
+              <section className="crm-page"><p role="status">این مسیر در دسترس نیست.</p><button className="btn-secondary" onClick={()=>setActiveNavModule('workspace')}>بازگشت به میزکار</button></section>
             </main>
           ))}
 

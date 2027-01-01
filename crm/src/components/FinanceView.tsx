@@ -28,10 +28,15 @@ interface FinanceViewProps {
   onRefresh: () => Promise<void>;
   onOpenDossier: (type: 'order' | 'proforma', id: string) => void;
   paginatedPayments?: any[];
+  paginatedCheques?: any[];
+  initialTab?: FinanceTab;
+  onNavigate?: (route:string)=>void;
 }
 
-export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossier, paginatedPayments }: FinanceViewProps) {
-  const [tab, setTab] = useState<'payments' | 'cheques' | 'credit' | 'ledger'>('payments');
+export type FinanceTab='payments'|'cheques'|'credit'|'ledger';
+export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossier, paginatedPayments,paginatedCheques,initialTab='payments',onNavigate }: FinanceViewProps) {
+  const [localTab,setTab]=useState<FinanceTab>(initialTab);
+  const tab=onNavigate?initialTab:localTab;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -74,7 +79,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
   const allPayments = bootstrap.payments || [];
   const payments = paginatedPayments || allPayments;
-  const cheques = bootstrap.cheques || [];
+  const allCheques=bootstrap.cheques||[];
+  const cheques = paginatedCheques || allCheques;
   const reservations = bootstrap.creditReservations || [];
   const orders = bootstrap.orders || [];
   const finalInvoices = bootstrap.finalInvoices || [];
@@ -84,7 +90,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   const groupCurrencyTotals = (rows: any[]) => (['IRR', 'TOMAN'] as const).map((currency) => ({ currency, amount: rows.filter((row) => row.currency === currency).reduce((sum, row) => sum + Number(row.amount || 0), 0) })).filter((group) => group.amount > 0);
   const pendingPaymentTotals = groupCurrencyTotals(pendingPayments);
   const pendingPaymentsWithoutCurrency = pendingPayments.filter((payment: any) => !['IRR', 'TOMAN'].includes(payment.currency)).length;
-  const openCheques = cheques.filter((cheque: any) => ['pending', 'overdue'].includes(cheque.status));
+  const openCheques = allCheques.filter((cheque: any) => ['pending', 'overdue'].includes(cheque.status));
   const openChequeTotals = groupCurrencyTotals(openCheques);
   const openChequesWithoutCurrency = openCheques.filter((cheque: any) => !['IRR', 'TOMAN'].includes(cheque.currency)).length;
   const unpaidOrders = orders.filter((order: any) => !['paid', 'credit_approved'].includes(order.financialStatus));
@@ -186,7 +192,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
     // 4. Cleared Cheques (Credit)
     let pendingChequesTotal = 0;
-    cheques.forEach((ch: any) => {
+    allCheques.forEach((ch: any) => {
       if (ch.contactId === cid) {
         const amount = amountInRial(ch.amount, ch.currency);
         if (amount === null) { unclassifiedCurrencyCount += 1; return; }
@@ -255,7 +261,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       unclassifiedCurrencyCount,
       ambiguousInvoiceLinkCount: ambiguousInvoiceIds.size,
     };
-  }, [selectedLedgerContact, finalInvoices, orders, allPayments, cheques, returnsList]);
+  }, [selectedLedgerContact, finalInvoices, orders, allPayments, allCheques, returnsList]);
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -440,8 +446,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
         <div className="flex items-center gap-1.5 flex-wrap">
           {[
-            { id: 'payments', label: 'پرداخت‌ها', icon: Receipt, count: payments.length },
-            { id: 'cheques', label: 'چک‌ها و اقساط', icon: Landmark, count: cheques.length },
+            { id: 'payments', label: 'پرداخت‌ها', icon: Receipt, count: allPayments.length },
+            { id: 'cheques', label: 'چک‌ها و اقساط', icon: Landmark, count: (bootstrap.cheques||[]).length },
             { id: 'credit', label: 'کنترل و رزرو اعتبار', icon: ShieldCheck, count: reservations.length },
             { id: 'ledger', label: 'کارتکس و صورت‌حساب معین مشتری', icon: FileText, count: bootstrap.contacts.length },
           ].map((t) => {
@@ -450,10 +456,11 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id as any)}
+                aria-current={tab===t.id?'page':undefined}
+                onClick={() => onNavigate?onNavigate(t.id==='payments'?'finance':'finance-'+t.id):setTab(t.id as FinanceTab)}
                 className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   tab === t.id
-                    ? 'bg-[#2E2F33] text-white'
+                    ? 'bg-crm-canvas text-crm-ink-strong border-b-2 border-crm-brand'
                     : 'bg-crm-g100 text-crm-g700 hover:bg-crm-g200'
                 }`}
               >

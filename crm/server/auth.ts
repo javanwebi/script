@@ -102,6 +102,10 @@ export function hasStaffPermission(
   return actions.includes(action);
 }
 
+export function canEditFinanceSettings(ctx: EffectiveStaffContext | undefined): boolean {
+  return hasStaffPermission(ctx, 'finance', 'edit');
+}
+
 export function sanitizeStaffUserForClient(u: StaffUserRecord) {
   return {
     id: u.id,

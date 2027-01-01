@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileText, Loader2, RefreshCw, Search, Settings } from 'lucide-react';
-import {documentConversionLabel} from '../../../shared/sepidarDocumentWorkspace';
+import {documentConversionLabel,documentOriginLabel} from '../../../shared/sepidarDocumentWorkspace';
 import { crmApi } from '../../services/crmApi';
 import { toPersianDigits } from '../../utils/persian';
 
@@ -135,7 +135,7 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
       </section>
       {selected&&<section ref={detailPanel} className="crm-section p-4 space-y-3" aria-label="جزئیات سند">
         <div className="flex flex-wrap gap-2 items-center justify-between"><h2 className="font-bold">{RESOURCE_LABEL[selected.resource]} {selected.document_number||selected.external_id}</h2><button className="btn-secondary" onClick={()=>setSelected(null)}>بستن جزئیات</button></div>
-        <div className="text-sm space-y-1"><p>منشأ درخواست: ارتباط با درخواست سایت یا فروش مستقیم هنوز احراز نشده است.</p>{selected.delivery_status&&<p>وضعیت ارسال: {DELIVERY_LABEL[selected.delivery_status]||'—'}</p>}{selected.customer_note&&<p className="break-words">توضیح ثبت‌شده مشتری: {selected.customer_note}</p>}</div>
+        <div className="text-sm space-y-1"><p>منشأ درخواست: {documentOriginLabel(detail ? detail.origin : selected.origin)}</p>{selected.delivery_status&&<p>وضعیت ارسال: {DELIVERY_LABEL[selected.delivery_status]||'—'}</p>}{selected.customer_note&&<p className="break-words">توضیح ثبت‌شده مشتری: {selected.customer_note}</p>}</div>
         {detailError?<p role="alert" className="text-crm-danger">{detailError}</p>:!detail?<p role="status">در حال دریافت اقلام سند…</p>:<>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm"><div>مشتری: {detail.customer_name||'—'}</div><div>تاریخ: {dayText(detail.document_date)}</div><div>اعتبار تا: {dayText(detail.expiration_date)}</div><div>مبلغ: {moneyText(detail.net_price)} {selected.currency_title||''}</div></div>
           {detail.note&&<p className="text-sm break-words">{detail.note}</p>}
@@ -211,6 +211,7 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
                           <td className="px-3.5 py-3">
                             <div className="font-semibold text-crm-ink-strong">{r.customer_name || '—'}</div>
                             {r.party_code && <div className="text-[12px] text-crm-ink-muted" dir="ltr">{r.party_code}</div>}
+                            <div className="text-xs text-crm-ink-muted">{documentOriginLabel(r.origin)}</div>
                           </td>
                           <td className="px-3.5 py-3 tabular-nums">{dayText(r.document_date)}</td>
                           <td className="px-3.5 py-3 tabular-nums">{dayText(r.expiration_date)}</td>
@@ -248,6 +249,7 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
                           <div className={`text-[12px] font-semibold ${r.closed ? 'text-crm-success' : 'text-crm-ink-muted'}`}>{r.closed ? 'بسته' : 'باز'}</div>
                         </div>
                       </div>
+                      <p className="text-xs text-crm-ink-muted">{documentOriginLabel(r.origin)}</p>
                       {r.contactId && (
                         <button type="button" className="btn-secondary w-full min-h-[44px]" onClick={() => setSelected(r)}>جزئیات سند</button>
                       )}

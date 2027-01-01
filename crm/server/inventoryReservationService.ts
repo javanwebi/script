@@ -22,7 +22,9 @@ export type InventoryErrorCode =
   | 'INSUFFICIENT_SELLABLE_STOCK'
   | 'DUPLICATE_RESERVATION_CODE'
   | 'RESERVATION_NOT_FOUND'
-  | 'RESERVATION_NOT_ACTIVE';
+  | 'RESERVATION_NOT_ACTIVE'
+  | 'ORDER_LINE_CONTEXT_REQUIRED'
+  | 'ORDER_LINE_QUANTITY_EXCEEDED';
 
 export class InventoryReservationError extends Error {
   constructor(public readonly code: InventoryErrorCode, message: string, public readonly status: number) {
@@ -38,6 +40,8 @@ export type CreateReservationInput = {
   locationId?: string | null;
   orderId?: string | null;
   contactId?: string | null;
+  orderLineQuantity?: string | number;
+  alreadySuppliedQuantity?: string | number;
   expiresAt?: string | null;
   reservedByUserId?: string | null;
   reservedByName?: string | null;
@@ -126,6 +130,29 @@ export async function createReservation(client: SqlClient, input: CreateReservat
   await lockSku(client, binding, sku);
   await expireStaleForSku(client, binding, sku);
 
+  if (input.orderId) {
+    if (input.orderLineQuantity === undefined || input.orderLineQuantity === null) {
+      throw new InventoryReservationError('ORDER_LINE_CONTEXT_REQUIRED', 'برای رزرو متصل به سفارش، مقدار همان قلم سفارش الزامی است.', 422);
+    }
+    const orderLine = String(input.orderLineQuantity);
+    const supplied = String(input.alreadySuppliedQuantity ?? 0);
+    if (!QUANTITY_PATTERN.test(orderLine) || !/^\d{1,12}(\.\d{1,3})?$/.test(supplied)) {
+      throw new InventoryReservationError('ORDER_LINE_CONTEXT_REQUIRED', 'مقدار قلم سفارش نامعتبر است.', 422);
+    }
+    const orderAvailability = await client.query<{ allowed: boolean }>(
+      `SELECT ($5::numeric <= GREATEST(
+         $3::numeric - $4::numeric - COALESCE(SUM(r.quantity_reserved),0), 0
+       )) AS allowed
+         FROM crm.inventory_reservations r
+        WHERE r.source_binding=$1 AND r.order_id=$2 AND r.sku=$6
+          AND r.status='active' AND (r.expires_at IS NULL OR r.expires_at > now())`,
+      [binding, input.orderId, orderLine, supplied, quantity, sku]
+    );
+    if (orderAvailability.rows[0]?.allowed !== true) {
+      throw new InventoryReservationError('ORDER_LINE_QUANTITY_EXCEEDED', 'تعداد رزرو از مقدار تأمین‌نشده این قلم سفارش بیشتر است.', 409);
+    }
+  }
+
   const available = await availability(client, binding, sku, input.locationId || null);
   if (Number(available.total) < Number(quantity)) {
     throw new InventoryReservationError(
@@ -191,16 +218,26 @@ export async function releaseReservation(
   return updated.rows[0];
 }
 
-export async function listReservations(client: SqlClient, binding: string = CRM_NATIVE_INVENTORY_BINDING, limit = 200) {
+export async function listReservations(
+  client: SqlClient,
+  binding: string = CRM_NATIVE_INVENTORY_BINDING,
+  limit = 200,
+  contactIds?: string[]
+) {
+  if (contactIds && contactIds.length === 0) return [];
+  const scopeClause = contactIds ? 'AND contact_id = ANY($3::text[])' : '';
+  const params = contactIds
+    ? [binding, Math.min(Math.max(limit, 1), 500), contactIds]
+    : [binding, Math.min(Math.max(limit, 1), 500)];
   const result = await client.query(
     `SELECT id, reservation_code, order_id, contact_id, sku, location_id,
             quantity_reserved::text AS quantity_reserved, status, reserved_by_name, reserved_at, expires_at,
             released_at, release_reason
        FROM crm.inventory_reservations
-      WHERE source_binding = $1
+      WHERE source_binding = $1 ${scopeClause}
       ORDER BY reserved_at DESC, id
       LIMIT $2`,
-    [binding, Math.min(Math.max(limit, 1), 500)]
+    params
   );
   return result.rows;
 }

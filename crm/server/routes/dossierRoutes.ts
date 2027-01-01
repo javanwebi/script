@@ -37,6 +37,14 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 
+function serializeStructuredText(value:any):string{
+  if(value===undefined||value===null||value==='')return '';
+  if(typeof value==='string'||typeof value==='number'||typeof value==='boolean')return String(value);
+  if(Array.isArray(value))return value.map(serializeStructuredText).filter(Boolean).join(' · ');
+  if(typeof value==='object')return Object.entries(value).map(([key,item])=>{const rendered=serializeStructuredText(item);return rendered?key+': '+rendered:'';}).filter(Boolean).join(' · ');
+  return '';
+}
+
 function ensureUploadsDir() {
   if (!fs.existsSync(UPLOADS_DIR)) {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -618,35 +626,33 @@ export function createDossierRouter(): Router {
       };
     }
 
-    const clonedItems = sourceItems.map((it: any) => {
-      let unitPrice = Number(it.unitPrice) || 0;
-      let priceSource = it.priceSource || 'manual';
-      if (repriceWithCurrentList && contact && it.sku) {
-        const catalogItem = db.priceListItems.find(
-          (ci) => ci.sku.toLowerCase() === String(it.sku).toLowerCase()
-        );
-        if (catalogItem) {
-          const plId = contact.priceListId;
-          const gradePrice =
-            plId && catalogItem.prices?.[plId] !== undefined
-              ? catalogItem.prices[plId]
-              : catalogItem.basePrice;
-          if (gradePrice > 0) {
-            unitPrice = gradePrice;
-            priceSource = 'price_list';
-          }
+    const activeGrade=contact?.priceListId?db.priceLists.find(list=>list.id===contact.priceListId&&list.isActive):undefined;
+    if(repriceWithCurrentList&&(!contact||!activeGrade)){
+      return res.status(409).json({ok:false,code:'CUSTOMER_PRICE_GRADE_REQUIRED',error:'برای قیمت‌گذاری مجدد، مشتری باید گرید فعال و مشخص داشته باشد.'});
+    }
+    const clonedItems:any[]=[];
+    for(const it of sourceItems){
+      const quantity=Number(it.quantity);
+      if(!Number.isFinite(quantity)||quantity<=0)return res.status(409).json({ok:false,code:'SOURCE_ITEM_QUANTITY_INVALID',error:'تعداد یکی از اقلام سند مرجع معتبر نیست.'});
+      let unitPrice=Number(it.unitPrice)||0;
+      let priceSource=it.priceSource||'manual';
+      if(repriceWithCurrentList){
+        const catalogItem=db.priceListItems.find(ci=>ci.isActive&&ci.sku.toLowerCase()===String(it.sku||'').toLowerCase());
+        const rawPrice=catalogItem&&contact?.priceListId?catalogItem.prices?.[contact.priceListId]:undefined;
+        if(!catalogItem||rawPrice===undefined||rawPrice===null||!Number.isFinite(Number(rawPrice))||Number(rawPrice)<=0){
+          return res.status(409).json({ok:false,code:'GRADE_PRICE_UNAVAILABLE',error:`قیمت گرید اختصاصی مشتری برای کالای ${String(it.sku||'نامشخص')} موجود نیست؛ قیمت پایه جایگزین نمی‌شود.`});
         }
+        unitPrice=Number(rawPrice);priceSource='price_list';
       }
-      return {
-        sku: it.sku || '',
-        title: it.title || 'کالا',
-        unit: it.unit || 'عدد',
-        quantity: Math.max(1, Number(it.quantity) || 1),
-        unitPrice,
-        discountPercent: Number(it.discountPercent) || 0,
-        priceSource,
-      };
-    });
+      if(!Number.isFinite(unitPrice)||unitPrice<=0)return res.status(409).json({ok:false,code:'SOURCE_ITEM_PRICE_UNAVAILABLE',error:`قیمت معتبر کالای ${String(it.sku||'نامشخص')} در سند مرجع وجود ندارد.`});
+      clonedItems.push({
+        sku:it.sku||'',title:serializeStructuredText(it.title)||'کالا',unit:serializeStructuredText(it.unit)||'عدد',
+        quantity,unitPrice,discountPercent:Number(it.discountPercent)||0,priceSource,
+        technicalSpecs:serializeStructuredText(it.technicalSpecs||it.specs)||undefined,
+        brand:serializeStructuredText(it.brand)||undefined,size:serializeStructuredText(it.size)||undefined,
+        model:serializeStructuredText(it.model)||undefined,
+      });
+    }
 
     const calc = computeProformaFinancials({
       items: clonedItems,

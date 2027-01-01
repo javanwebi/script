@@ -1,5 +1,5 @@
 import { readDocumentPartyMap } from '../sepidarDocumentIdentity.ts';
-import { normalizeDocumentSearch } from '../../shared/sepidarDocumentWorkspace.ts';
+import { createDocumentOriginResolver, normalizeDocumentSearch } from '../../shared/sepidarDocumentWorkspace.ts';
 import { approvedSepidyarGatewayProvisioning, readSepidyarGatewayProvisioning } from '../sepidyarGatewayProvisioning.ts';
 import { probeSepidyarGateway, SepidyarGatewayError } from '../sepidyarGateway.ts';
 import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarResourceSnapshotPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
@@ -215,6 +215,49 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       return res.json({ok:true,sync:data});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_STATUS_UNAVAILABLE'});}
   });
+  router.get('/api/crm/sepidyar-v1/catalog-mapping',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const auth=req.staffAuth;
+    if(!auth||!(auth.isSuperAdmin||hasStaffPermission(auth,'price_lists','view')))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_CATALOG_MAPPING_FORBIDDEN'});
+    try{
+      const data=await transaction(async client=>{
+        await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        const config=await client.query('SELECT source_binding,resources,enabled,state,generation FROM crm.sepidyar_v1_sync_config WHERE id=1');
+        if(!config.rows.length)return {status:'not_configured',syncEnabled:false,referenceProducts:0,sourceRowCount:null,priceListItems:0,skuMatches:{},sourceSkuMatches:{},uniquelyMapped:0,unmapped:0,ambiguous:0,readAt:null,lastSuccessAt:null,snapshotRowCount:null,officialPrices:'unverified'};
+        const row=config.rows[0],binding=String(row.source_binding);
+        if(!(row.resources as string[]).includes('products'))return {status:'not_selected',syncEnabled:row.enabled===true,referenceProducts:0,sourceRowCount:null,priceListItems:0,skuMatches:{},sourceSkuMatches:{},uniquelyMapped:0,unmapped:0,ambiguous:0,readAt:null,lastSuccessAt:null,snapshotRowCount:null,officialPrices:'unverified'};
+        const [reference,priceItems,state,snapshot,sourceCodes]=await Promise.all([
+          client.query('SELECT count(*)::int AS total,max(read_at)::text AS read_at FROM crm.sepidyar_v1_products WHERE source_binding=$1 AND generation=$2',[binding,row.generation]),
+          client.query(`SELECT count(*)::int AS total,
+            COALESCE(jsonb_object_agg(sku,CASE WHEN matches=1 AND sellable IS TRUE THEN 1 WHEN matches=1 THEN 0 ELSE matches END),'{}'::jsonb) AS sku_matches,
+            count(*) FILTER(WHERE matches=1 AND sellable IS TRUE)::int AS unique_mapped,
+            count(*) FILTER(WHERE matches=0 OR (matches=1 AND sellable IS NOT TRUE))::int AS unmapped,
+            count(*) FILTER(WHERE matches>1)::int AS ambiguous
+            FROM (
+              SELECT p.sku,count(s.external_id)::int AS matches,bool_and(s.is_active AND s.sellable) AS sellable
+              FROM crm.price_list_items p
+              LEFT JOIN crm.sepidyar_v1_products s ON s.source_binding=$1 AND s.generation=$2 AND s.code=p.sku
+              WHERE p.is_active IS TRUE GROUP BY p.sku
+            ) mapping`,[binding,row.generation]),
+          client.query('SELECT state,last_success_at,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=\'products\' AND generation=$2',[binding,row.generation]),
+          client.query('SELECT row_count,read_at FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource=\'products\' AND generation=$2',[binding,row.generation]),
+          client.query(`SELECT COALESCE(jsonb_object_agg(code,CASE WHEN matches=1 AND sellable IS TRUE THEN 1 WHEN matches=1 THEN 0 ELSE matches END),'{}'::jsonb) AS source_sku_matches FROM (SELECT code,count(*)::int AS matches,bool_and(is_active AND sellable) AS sellable FROM crm.sepidyar_v1_products WHERE source_binding=$1 AND generation=$2 AND code IS NOT NULL AND btrim(code)<>'' GROUP BY code) source_codes`,[binding,row.generation])
+        ]);
+        const total=Number(reference.rows[0]?.total||0),sourceCount=state.rows[0]?.last_row_count==null?null:Number(state.rows[0].last_row_count),snapshotCount=snapshot.rows[0]?.row_count==null?null:Number(snapshot.rows[0].row_count);
+        const lastSuccess=state.rows[0]?.last_success_at??null;
+        const recent=Boolean(lastSuccess&&Date.parse(String(lastSuccess))<=Date.now()&&Date.now()-Date.parse(String(lastSuccess))<=10*60*1000);
+        const complete=sourceCount!==null&&sourceCount===total&&snapshotCount!==null&&snapshotCount===total;
+        const status=row.enabled!==true?'disabled':state.rows[0]?.state!=='ok'||!recent||!complete?'stale':'fresh';
+        return {status,syncEnabled:row.enabled===true,referenceProducts:total,sourceRowCount:sourceCount,snapshotRowCount:snapshotCount,
+          priceListItems:Number(priceItems.rows[0]?.total||0),skuMatches:priceItems.rows[0]?.sku_matches||{},sourceSkuMatches:sourceCodes.rows[0]?.source_sku_matches||{},uniquelyMapped:Number(priceItems.rows[0]?.unique_mapped||0),
+          unmapped:Number(priceItems.rows[0]?.unmapped||0),ambiguous:Number(priceItems.rows[0]?.ambiguous||0),
+          readAt:reference.rows[0]?.read_at??null,lastSuccessAt:lastSuccess,officialPrices:'unverified'};
+      });
+      return res.json({ok:true,data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_CATALOG_MAPPING_UNAVAILABLE'});}
+  });
+
   router.get('/api/crm/sepidyar-v1/resources/:resource',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const resource=String(req.params.resource||'');
@@ -227,7 +270,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       (contactResources.includes(resource)&&auth.dataScope==='all'&&hasStaffPermission(auth,'contacts','view'))||
       (!contactResources.includes(resource)&&resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
     if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
-    const canReadFinancials=Boolean(auth&&(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials));
+    const canReadFinancials=Boolean(auth&&(auth.isSuperAdmin||auth.commercialLimits?.canViewFinancials||hasStaffPermission(auth,'finance','view')||hasStaffPermission(auth,'finance','view_financials')));
     const contactId=req.query.contactId;
     if(contactId!==undefined&&(typeof contactId!=='string'||!contactId.trim()||contactId.length>200||
       !['partyPhones','partyAddresses'].includes(resource)))
@@ -240,10 +283,10 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const offset=(page-1)*pageSize;
     try{
       const data=await transaction(async client=>{
-        const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
-        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
+        const config=await client.query('SELECT source_binding,resources,enabled,state,generation FROM crm.sepidyar_v1_sync_config WHERE id=1');
+        if(!config.rows.length)return {status:'not_configured',syncEnabled:false,syncState:'missing',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,sourceRowCount:null,mirrorStatus:'not_comparable',page,pageSize,totalPages:0,hasMore:false};
         const row=config.rows[0];
-        if(!(row.resources as string[]).includes(resource))return {status:'not_selected',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
+        if(!(row.resources as string[]).includes(resource))return {status:'not_selected',syncEnabled:row.enabled===true,syncState:String(row.state||'unknown'),records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,sourceRowCount:null,mirrorStatus:'not_comparable',page,pageSize,totalPages:0,hasMore:false};
         let partyRef:string|null=null;
         if(typeof contactId==='string'){
           partyRef=await resolveSepidyarV1ContactPartyRef(client,String(row.source_binding),contactId);
@@ -251,8 +294,8 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
             return {status:'not_linked',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
         }
         const state=await client.query(
-          'SELECT state,last_success_at,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=$2',
-          [row.source_binding,resource]
+          'SELECT state,last_success_at,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=$2 AND generation=$3',
+          [row.source_binding,resource,row.generation]
         );
         let records:any[]=[];
         let total=0;
@@ -260,57 +303,69 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         if(resource==='customers'){
           const result=await client.query(`
             SELECT id,external_id,name,type,company_name,phone,email,customer_code,accounting_code,
-              city,address,CASE WHEN $4::boolean THEN payment_profile_credit_limit ELSE NULL END AS payment_profile_credit_limit,created_at_date
+              city,address,CASE WHEN $5::boolean THEN payment_profile_credit_limit ELSE NULL END AS payment_profile_credit_limit,created_at_date
             FROM crm.contacts
             WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
               AND EXISTS (SELECT 1 FROM crm.sepidyar_v1_sync_snapshots s,
                 LATERAL jsonb_array_elements(s.rows) p(value)
-                WHERE s.source_binding=$1 AND s.resource='customers'
+                WHERE s.source_binding=$1 AND s.resource='customers' AND s.generation=$2
                   AND 'sepidyar:'||$1||':'||(p.value->>'partyId')=crm.contacts.external_id)
-            ORDER BY name,id LIMIT $2 OFFSET $3
-          `,[row.source_binding,pageSize,offset,canReadFinancials]);
+            ORDER BY name,id LIMIT $3 OFFSET $4
+          `,[row.source_binding,row.generation,pageSize,offset,canReadFinancials]);
           const count=await client.query(`
             SELECT count(*)::int AS total,max(last_external_sync_at) AS read_at
             FROM crm.contacts
             WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
               AND EXISTS (SELECT 1 FROM crm.sepidyar_v1_sync_snapshots s,
                 LATERAL jsonb_array_elements(s.rows) p(value)
-                WHERE s.source_binding=$1 AND s.resource='customers'
+                WHERE s.source_binding=$1 AND s.resource='customers' AND s.generation=$2
                   AND 'sepidyar:'||$1||':'||(p.value->>'partyId')=crm.contacts.external_id)
-          `,[row.source_binding]);
+          `,[row.source_binding,row.generation]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }else if(resource==='products'){
           const result=await client.query(`
-            SELECT external_id,code,title,unit_title,unit_ref,sale_unit_ref,sellable,is_active,read_at
-            FROM crm.sepidyar_v1_products WHERE source_binding=$1 ORDER BY code,external_id
-            LIMIT $2 OFFSET $3
-          `,[row.source_binding,pageSize,offset]);
-          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_products WHERE source_binding=$1',[row.source_binding]);
+            SELECT p.external_id,p.code,p.title,p.unit_title,p.unit_ref,p.sale_unit_ref,p.sellable,p.is_active,p.read_at,
+              CASE WHEN jsonb_typeof(source_row.value->'priceNoteItem')='array'
+                THEN jsonb_array_length(source_row.value->'priceNoteItem') ELSE 0 END AS price_note_count
+            FROM crm.sepidyar_v1_products p
+            LEFT JOIN LATERAL (
+              SELECT item.value FROM crm.sepidyar_v1_sync_snapshots snapshot
+              CROSS JOIN LATERAL jsonb_array_elements(snapshot.rows) AS item(value)
+              WHERE snapshot.source_binding=p.source_binding AND snapshot.resource='products' AND snapshot.generation=p.generation AND item.value->>'itemID'=p.external_id::text
+              LIMIT 1
+            ) source_row ON TRUE
+            WHERE p.source_binding=$1 AND p.generation=$4 ORDER BY p.code,p.external_id LIMIT $2 OFFSET $3 `,[row.source_binding,pageSize,offset,row.generation]);
+          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_products WHERE source_binding=$1 AND generation=$2',[row.source_binding,row.generation]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }else if(resource==='warehouses'){
           const result=await client.query(`
             SELECT external_id,code,title,phone,address,account_sl_ref,is_active,read_at
-            FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1 ORDER BY code,external_id
-            LIMIT $2 OFFSET $3
-          `,[row.source_binding,pageSize,offset]);
-          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[row.source_binding]);
+            FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1 AND generation=$4 ORDER BY code,external_id LIMIT $2 OFFSET $3 `,[row.source_binding,pageSize,offset,row.generation]);
+          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1 AND generation=$2',[row.source_binding,row.generation]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }else if(resource==='stockSummary'){
           const result=await client.query(`
             SELECT external_id,item_ref,warehouse_ref,tracing_ref,unit_ref,fiscal_year_ref,
               input_quantity,output_quantity,quantity,sale_quantity,sale_with_reserve_quantity,
               item_code,item_title,stock_code,stock_title,unit_title,fiscal_year_title,read_at
-            FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1
-            ORDER BY item_code,warehouse_ref,external_id LIMIT $2 OFFSET $3
-          `,[row.source_binding,pageSize,offset]);
-          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[row.source_binding]);
+            FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1 AND generation=$4 ORDER BY item_code,warehouse_ref,external_id LIMIT $2 OFFSET $3 `,[row.source_binding,pageSize,offset,row.generation]);
+          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1 AND generation=$2',[row.source_binding,row.generation]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }else{
-          const result=await readSepidyarV1ReferencePage(client,{sourceBinding:String(row.source_binding),resource,pageSize,offset,partyRef});
+          const result=await readSepidyarV1ReferencePage(client,{sourceBinding:String(row.source_binding),generation:Number(row.generation),resource,pageSize,offset,partyRef});
           records=result.records;total=result.total;readAt=result.readAt;
         }
-        return {status:state.rows[0]?.state??'pending',records,total,readAt,
+        const sourceRowCount=state.rows[0]?.last_row_count===null||state.rows[0]?.last_row_count===undefined?null:Number(state.rows[0].last_row_count);
+        const hasSnapshot=['products','warehouses','stockSummary'].includes(resource);
+        const snapshot=hasSnapshot?await client.query('SELECT row_count FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource=$2 AND generation=$3',[row.source_binding,resource,row.generation]):{rows:[]};
+        const snapshotRowCount=snapshot.rows[0]?.row_count===null||snapshot.rows[0]?.row_count===undefined?null:Number(snapshot.rows[0].row_count);
+        const comparableMirror=['products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'].includes(resource);
+        const mirrorCount=hasSnapshot?snapshotRowCount:sourceRowCount;
+        const mirrorStatus=comparableMirror&&mirrorCount!==null?(mirrorCount===total?'matched':'mismatch'):hasSnapshot?'mismatch':'not_comparable';
+        return {status:row.enabled===true?(state.rows[0]?.state??'pending'):'disabled',syncEnabled:row.enabled===true,
+          syncState:state.rows[0]?.state??row.state??'pending',generation:Number(row.generation||0),records,total,readAt,
           lastSuccessAt:state.rows[0]?.last_success_at??null,errorCode:state.rows[0]?.last_error_code??null,
+          sourceRowCount,snapshotRowCount,snapshotTracked:hasSnapshot,mirrorStatus,
           page,pageSize,totalPages:Math.ceil(total/pageSize),hasMore:offset+records.length<total};
       });
       return res.json({ok:true,data});
@@ -338,7 +393,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const offsetRaw=typeof req.query.offset==='string'?Number(req.query.offset):0;
     const limit=Number.isSafeInteger(limitRaw)&&limitRaw>0?Math.min(limitRaw,100):50;
     const offset=Number.isSafeInteger(offsetRaw)&&offsetRaw>=0?Math.min(offsetRaw,5000000):0;
-    const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+    const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits?.canViewFinancials||hasStaffPermission(auth,'finance','view')||hasStaffPermission(auth,'finance','view_financials'));
     try{
       const data=await transaction(async client=>{
         await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -393,6 +448,11 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
     const db=crmRepo.read();
     const contact=db.contacts.find(item=>String(item.id)===String(req.params.id));
+    const resolveOrigin=createDocumentOriginResolver(
+      hasStaffPermission(auth,'inquiries','view')?filterRecordsByDataScope(auth,db.inquiries,db):[],
+      hasStaffPermission(auth,'inquiries','view')&&hasStaffPermission(auth,'proformas','view')?filterRecordsByDataScope(auth,db.proformas,db):[]
+    );
+
     if(!contact||contact.isArchived||filterRecordsByDataScope(auth,[contact],db).length===0)
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_NOT_FOUND'});
     const resource=typeof req.query.resource==='string'?req.query.resource:undefined;
@@ -418,9 +478,18 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           return {status:claims.rows.length||sourceContact?'identity_unverified':'not_linked',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
         }
         const result=await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:String(row.source_binding),partyRef,pageSize,offset,resource,documentId});
+        // An invoice may inherit only the note of its exact quotation in the
+        // same source/customer. Conflicting explicit markers stay unresolved.
+        const refIds=[...new Set(result.records.filter((doc:any)=>doc.resource==='invoices' && /^\d{1,15}$/.test(String(doc.quotation_ref||''))).map((doc:any)=>String(doc.quotation_ref)))];
+        const parents=refIds.length?await client.query(
+          "SELECT external_id::text AS id,note FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND resource='quotations' AND customer_party_ref=$2 AND external_id=ANY($3::bigint[]) AND removed_from_source_at IS NULL",
+          [String(row.source_binding),partyRef,refIds]):{rows:[]};
+        const parentNotes=new Map(parents.rows.map((doc:any)=>[String(doc.id),doc.note]));
+        for(const doc of result.records) doc.origin=resolveOrigin(String(req.params.id),doc.note,doc.resource==='invoices'?parentNotes.get(String(doc.quotation_ref)):null);
+
         return {status:'ok',...result,page,pageSize,hasMore:offset+result.records.length<result.total};
       });
-      const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+      const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits?.canViewFinancials||hasStaffPermission(auth,'finance','view')||hasStaffPermission(auth,'finance','view_financials'));
       if(!canReadFinancials)for(const document of data.records){
         for(const key of ['price','net_price','price_in_base_currency','discount','discount_in_base_currency','addition',
           'addition_in_base_currency','addition_factor_vat_effective','addition_factor_in_base_currency_vat_effective',
@@ -454,7 +523,11 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const offset=(page-1)*pageSize;
     const db=crmRepo.read();
     const contactIds=filterRecordsByDataScope(auth,db.contacts,db).filter(item=>!item.isArchived).map(item=>String(item.id));
-    const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+    const resolveOrigin=createDocumentOriginResolver(
+      hasStaffPermission(auth,'inquiries','view')?filterRecordsByDataScope(auth,db.inquiries,db):[],
+      hasStaffPermission(auth,'inquiries','view')&&hasStaffPermission(auth,'proformas','view')?filterRecordsByDataScope(auth,db.proformas,db):[]
+    );
+    const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits?.canViewFinancials||hasStaffPermission(auth,'finance','view')||hasStaffPermission(auth,'finance','view_financials'));
     const financialKeys=new Set(['price','net_price','price_in_base_currency','discount','discount_in_base_currency','addition',
       'addition_in_base_currency','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price_in_base_currency']);
     try{
@@ -486,13 +559,16 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           SELECT d.resource,d.external_id,d.customer_party_ref::text AS customer_party_ref,d.customer_name,d.party_code,d.document_number,
             d.document_date,d.expiration_date,d.currency_ref,d.price,d.net_price,d.price_in_base_currency,d.discount,d.discount_in_base_currency,
             d.addition,d.addition_in_base_currency,d.tax,d.tax_in_base_currency,d.duty,d.duty_in_base_currency,d.net_price_in_base_currency,
-            d.closed,d.read_at,d.quotation_ref,cur.title AS currency_title,q.status AS delivery_status,
+            d.closed,d.read_at,d.quotation_ref,d.note AS source_note,parent.note AS quotation_note,cur.title AS currency_title,q.status AS delivery_status,
             q.customer_action_at,q.customer_note,q.contact_id AS delivery_contact_id,
             CASE WHEN d.resource='quotations' THEN COALESCE(il.linked_invoice_count,0) ELSE NULL END AS linked_invoice_count
           FROM crm.sepidyar_v1_sales_documents d
           LEFT JOIN invoice_links il ON d.resource='quotations' AND il.customer_party_ref=d.customer_party_ref AND il.quotation_ref=d.external_id
           LEFT JOIN crm.sepidyar_v1_proforma_delivery q ON d.resource='quotations' AND q.source_binding=d.source_binding AND q.external_document_id=d.external_id
             AND q.contact_id IS NOT NULL
+          LEFT JOIN crm.sepidyar_v1_sales_documents parent ON d.resource='invoices' AND parent.source_binding=d.source_binding
+            AND parent.resource='quotations' AND parent.external_id=d.quotation_ref AND parent.customer_party_ref=d.customer_party_ref
+            AND parent.removed_from_source_at IS NULL
           LEFT JOIN crm.sepidyar_v1_reference_records cur ON cur.source_binding=d.source_binding AND cur.resource='currencies' AND cur.external_id=d.currency_ref
           WHERE ${filterSql}
           ORDER BY d.document_date DESC NULLS LAST,d.resource,d.external_id DESC LIMIT $5 OFFSET $6
@@ -526,6 +602,8 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           const out:Record<string,unknown>={...doc,invoice_resource_selected:conversionKnown,contactId:partyToContact.get(String(doc.customer_party_ref))??null};
           if(String(doc.delivery_contact_id||'')!==String(out.contactId||'')){delete out.delivery_status;delete out.customer_action_at;delete out.customer_note;}
           delete out.delivery_contact_id;
+          out.origin=resolveOrigin(out.contactId,doc.source_note,doc.quotation_note);
+          delete out.source_note;delete out.quotation_note;
           if(!canReadFinancials)for(const key of financialKeys)delete out[key];
           return out;
         });

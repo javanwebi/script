@@ -1,9 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   FileText,
   Plus,
   Search,
-  Send,
   Printer,
   Trash2,
   Eye,
@@ -36,6 +35,7 @@ import {
   SanatpishClientConfig,
   SanatpishSyncState,
   SellerProfile,
+  type EffectiveAuthInfo,
 } from '../types';
 import {
   addDaysJalaliClient,
@@ -47,12 +47,15 @@ import {
   toPersianDigits,
 } from '../utils/persian';
 import { crmApi } from '../services/crmApi';
+import {formatStructuredValue} from '../../shared/structuredValue';
+import { canAct, canViewModule } from '../navigation';
 import { exportProformasToExcel } from '../utils/excel';
 import OfficialProformaDocument from './OfficialProformaDocument';
 import CustomerPanelPreviewModal from './CustomerPanelPreviewModal';
 
 interface ProformasViewProps {
   pageToolbar?: React.ReactNode;
+  session: { effective: EffectiveAuthInfo };
   proformas: ProformaItem[];
   allProformas: ProformaItem[];
   finalInvoices?: FinalInvoiceItem[];
@@ -127,7 +130,7 @@ const PAYMENT_LABELS: Record<PaymentMethodType, string> = {
 
 function computeLineNet(item: Partial<ProformaLineItem>): number {
   const qty = Math.max(0, Number(item.quantity) || 0);
-  const price = Math.max(0, Number(item.unitPrice) || 0);
+const price = Math.max(0, Number(item.unitPrice) || 0);
   const pct = Math.min(100, Math.max(0, Number(item.discountPercent) || 0));
   return Math.round(qty * price * (1 - pct / 100));
 }
@@ -148,6 +151,7 @@ function computeDraftTotals(
 
 export default function ProformasView({
   pageToolbar,
+  session,
   proformas,
   allProformas,
   finalInvoices = [],
@@ -161,13 +165,35 @@ export default function ProformasView({
   onOpenProformaDossier,
   onShowToast,
 }: ProformasViewProps) {
+  const canViewProformas = canViewModule(session.effective, 'proformas');
+  const canCreateProformas = canAct(session.effective, 'proformas', 'create');
+  const canEditProformas = canAct(session.effective, 'proformas', 'edit');
+  const canDeleteProformas = canAct(session.effective, 'proformas', 'delete');
+  const canCreateOrders = canAct(session.effective, 'orders', 'create');
+  const canEditSellerSettings = canAct(session.effective, 'settings', 'edit');
+  const canExportProformas = canViewProformas;
+  const canViewFinancials = session.effective.isSuperAdmin ||
+    session.effective.commercialLimits.canViewFinancials ||
+    canAct(session.effective, 'invoices', 'view_financials');
+  const canViewFinalInvoices = canViewFinancials;
+  const canIssueFinalInvoice = session.effective.isSuperAdmin ||
+    session.effective.commercialLimits.canIssueFinalInvoice ||
+    canAct(session.effective, 'invoices', 'issue_final_invoice');
   const [listSubTab, setListSubTab] = useState<'proformas' | 'final_invoices'>('proformas');
+  const [catalogMapping,setCatalogMapping]=useState<{status:string;skuMatches:Record<string,number>;sourceSkuMatches:Record<string,number>}|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    crmApi.sepidyarV1CatalogMapping(controller.signal).then(result=>{
+      if(!controller.signal.aborted)setCatalogMapping(result.data);
+    }).catch(()=>{if(!controller.signal.aborted)setCatalogMapping(null);});
+    return()=>controller.abort();
+  },[]);
+
   const [viewingFinalInvoice, setViewingFinalInvoice] = useState<FinalInvoiceItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | ProformaStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSending, setIsSending] = useState(false);
   const [isIssuingFinal, setIsIssuingFinal] = useState(false);
   const [previewDocMode, setPreviewDocMode] = useState<'proforma' | 'final_invoice'>('proforma');
   const [includeStampDraft, setIncludeStampDraft] = useState(true);
@@ -227,15 +253,16 @@ export default function ProformasView({
     setDraftAllowedMethods(item.allowedPaymentMethods || []);
     setDraftNotes(item.notes || '');
     setIncludeStampDraft(item.includeStampOnFinalInvoice || Boolean(sellerProfile.stampImageDataUrl));
-    setPreviewDocMode(item.status === 'final_invoice_issued' ? 'final_invoice' : 'proforma');
+    setPreviewDocMode(item.status === 'final_invoice_issued' && canViewFinalInvoices ? 'final_invoice' : 'proforma');
     setCatalogResults([]);
     setCatalogError(null);
   };
 
-  const handleCreateNewProforma = async (mode: 'manual' | 'website_inquiry_demo' = 'manual') => {
+  const handleCreateNewProforma = async () => {
+    if (!canCreateProformas) return;
     try {
       const res = await crmApi.createProforma({
-        source: mode === 'website_inquiry_demo' ? 'website_sanatpish' : 'manual',
+        source: 'manual',
         status: 'inquiry_new',
         currency: 'TOMAN',
         assignedExpert: salesReps[0] || undefined,
@@ -288,39 +315,28 @@ export default function ProformasView({
   };
 
   const handleApplyCustomerGradePrices = () => {
+    if(catalogMapping?.status!=='fresh'){onShowToast('همگام‌سازی کالاهای سپیدار تازه و کامل نیست؛ قیمت گرید اعمال نشد.','error');return;}
     const contact = contacts.find((c) => c.id === draftContactId);
-    const targetPlId =
-      contact?.priceListId || priceLists.find((pl) => pl.isDefault)?.id || priceLists[0]?.id;
-    if (!targetPlId || priceListItems.length === 0) {
-      onShowToast('لیست قیمتی برای تطبیق خودکار یافت نشد؛ می‌توانید قیمت را مستقیماً وارد کنید.');
+    const targetPlId=contact?.priceListId;
+    const grade=targetPlId?priceLists.find(pl=>pl.id===targetPlId&&pl.isActive&&['A','B','C','D','E'].includes(pl.code)):undefined;
+    if(!grade||priceListItems.length===0){
+      onShowToast('مشتری باید گرید فعال و مشخص داشته باشد؛ هیچ قیمت پایه یا گرید دیگری جایگزین نمی‌شود.','error');
       return;
     }
-
-    let matched = 0;
-    const nextItems = draftItems.map((it) => {
-      const found = priceListItems.find(
-        (pli) =>
-          (it.sku && pli.sku.toLowerCase() === it.sku.toLowerCase()) ||
-          (it.accountingCode && pli.accountingCode === it.accountingCode) ||
-          (it.title && pli.title.trim() === it.title.trim())
-      );
-      if (!found) return it;
-      const gradePrice =
-        found.prices[targetPlId] !== undefined ? found.prices[targetPlId] : found.basePrice;
-      matched += 1;
-      return {
-        ...it,
-        unitPrice: gradePrice,
-        totalPrice: Math.round(it.quantity * gradePrice),
-        priceSource: 'price_list' as const,
-      };
+    let matched=0,unpriced=0;
+    const nextItems=draftItems.map(it=>{
+      const exactMatches=it.sku?priceListItems.filter(pli=>String(pli.sku)===String(it.sku)):[];
+      const found=exactMatches.length===1&&catalogMapping.skuMatches?.[it.sku]===1?exactMatches[0]:undefined;
+      if(!found){unpriced++;return it.priceSource==='price_list'?{...it,unitPrice:0,totalPrice:0,priceSource:'manual' as const}:it;}
+      const rawPrice=found.prices?.[targetPlId];
+      const gradePrice=rawPrice!==undefined&&Number.isFinite(Number(rawPrice))&&Number(rawPrice)>0?Number(rawPrice):0;
+      if(gradePrice>0)matched++;else unpriced++;
+      return {...it,unitPrice:gradePrice,totalPrice:Math.round(it.quantity*gradePrice),priceSource:gradePrice>0?'price_list' as const:'manual' as const};
     });
     setDraftItems(nextItems);
-    onShowToast(
-      matched > 0
-        ? `قیمت ${toPersianDigits(matched)} ردیف از لیست قیمت گرید مشتری اعمال شد.`
-        : 'کد کالای منطبق با لیست قیمت داخلی پیدا نشد؛ قیمت را به صورت دستی وارد کنید.'
-    );
+    onShowToast(matched>0
+      ? `قیمت گرید ${grade.code} برای ${toPersianDigits(matched)} قلم اعمال شد؛ ${toPersianDigits(unpriced)} قلم بدون قیمت باقی ماند.`
+      : 'قیمت معتبر برای اقلام در گرید اختصاصی مشتری پیدا نشد.','error');
   };
 
   const handleSearchRemoteCatalog = async () => {
@@ -341,6 +357,7 @@ export default function ProformasView({
   };
 
   const handleAddCatalogItem = (skuItem: SanatpishCatalogSku) => {
+    if(catalogMapping?.status!=='fresh'||catalogMapping.sourceSkuMatches?.[skuItem.code]!==1){onShowToast('کد این کالا هنوز در مرجع تازه سپیدار تطبیق یکتا نشده است؛ افزودن به پیش‌فاکتور متوقف شد.','error');return;}
     const titleParts = [skuItem.name, skuItem.brand, skuItem.size, skuItem.model].filter(Boolean);
     const fullTitle = titleParts.join(' - ');
     setDraftItems((prev) => [
@@ -366,9 +383,14 @@ export default function ProformasView({
   };
 
   const handleAddLocalPriceListItem = (pli: PriceListItem) => {
-    const contact = contacts.find((c) => c.id === draftContactId);
-    const plId = contact?.priceListId || priceLists.find((p) => p.isDefault)?.id || '';
-    const price = plId && pli.prices[plId] !== undefined ? pli.prices[plId] : pli.basePrice;
+    const contact=contacts.find((c)=>c.id===draftContactId);
+    const plId=contact?.priceListId||'';
+    const grade=plId?priceLists.find(list=>list.id===plId&&list.isActive&&['A','B','C','D','E'].includes(list.code)):undefined;
+    if(!grade){onShowToast('ابتدا مشتری دارای یکی از گریدهای فعال A تا E را انتخاب کنید.','error');return;}
+    if(catalogMapping?.status!=='fresh'||catalogMapping.skuMatches?.[pli.sku]!==1){onShowToast('کد کالا در مرجع تازه سپیدار تطبیق یکتا ندارد؛ قیمت گرید اعمال نشد.','error');return;}
+    const rawPrice=pli.prices?.[plId];
+    const price=rawPrice!==undefined&&Number.isFinite(Number(rawPrice))&&Number(rawPrice)>0?Number(rawPrice):0;
+    if(price<=0){onShowToast('برای این کالا در گرید مشتری قیمت صریح و معتبر ثبت نشده است؛ قیمت پایه یا گرید دیگر جایگزین نمی‌شود.','error');return;}
     setDraftItems((prev) => [
       ...prev.filter((row) => row.title.trim() !== '' || row.sku.trim() !== ''),
       {
@@ -482,7 +504,7 @@ export default function ProformasView({
   ]);
 
   const handleSaveDraft = async (): Promise<boolean> => {
-    if (!selectedProforma) return false;
+    if (!canEditProformas || !selectedProforma) return false;
     if (draftCurrency !== 'IRR' && draftCurrency !== 'TOMAN') { onShowToast('برای ذخیره سند، واحد پول را صریحاً تعیین کنید.', 'error'); return false; }
     setIsSaving(true);
     try {
@@ -514,33 +536,13 @@ export default function ProformasView({
     }
   };
 
-  const handleSendToCustomer = async () => {
-    if (!selectedProforma) return;
-    const saved = await handleSaveDraft();
-    if (!saved) return;
-    setIsSending(true);
-    try {
-      const res = await crmApi.sendProformaToCustomer(selectedProforma.id);
-      await onRefreshBootstrap();
-      onShowToast(
-        res?.message ||
-          'پیش‌فاکتور بدون مهر با موفقیت برای مشتری ارسال شد.'
-      );
-    } catch (err: any) {
-      await onRefreshBootstrap();
-      onShowToast(err?.message || 'خطا در ارسال پیش‌فاکتور به سایت / پنل مشتری', 'error');
-    } finally {
-      setIsSending(false);
-    }
-  };
-
   const handleIssueFinalInvoice = async () => {
-    if (!selectedProforma) return;
+    if (!canIssueFinalInvoice || !selectedProforma) return;
     setIsIssuingFinal(true);
     try {
       const res = await crmApi.issueFinalInvoice(selectedProforma.id, includeStampDraft);
       await onRefreshBootstrap();
-      setPreviewDocMode('final_invoice');
+      setPreviewDocMode(canViewFinalInvoices ? 'final_invoice' : 'proforma');
       onShowToast(
         res.message ||
           `فاکتور فروش نهایی شماره ${toPersianDigits(res.data?.finalInvoiceSerial || '')} با موفقیت صادر شد.`
@@ -553,6 +555,7 @@ export default function ProformasView({
   };
 
   const handleDeleteProforma = async (id: string) => {
+    if (!canDeleteProformas) return;
     try {
       await crmApi.deleteProforma(id);
       if (selectedId === id) setSelectedId(null);
@@ -564,6 +567,7 @@ export default function ProformasView({
   };
 
   const handleStampFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canEditSellerSettings) return;
     const file = e.target.files?.[0];
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
@@ -584,6 +588,7 @@ export default function ProformasView({
   };
 
   const handleSaveSellerProfile = async () => {
+    if (!canEditSellerSettings) return;
     setIsSavingSeller(true);
     try {
       await crmApi.saveSellerProfile(sellerForm);
@@ -697,29 +702,23 @@ export default function ProformasView({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
+            {canEditProformas && <button
               type="button"
               onClick={handleSaveDraft}
               disabled={isSaving}
               className="px-3.5 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               {isSaving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
-            </button>
+            </button>}
 
-            <button
-              type="button"
-              onClick={handleSendToCustomer}
-              disabled={isSending || isFinalIssued}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              ارسال پیش‌فاکتور به پنل مشتری
-            </button>
+            {canEditProformas && !isFinalIssued && <div className="rounded-md border border-crm-g200 bg-crm-g50 px-3 py-2 text-[11px] leading-5 text-crm-g600 max-w-sm">
+              پیش‌نویس CRM مستقیماً برای مشتری ارسال نمی‌شود. پس از صدور پیش‌فاکتور رسمی در سپیدار، ارسال از «صف پیش‌فاکتورهای رسمی سپیدار» انجام می‌شود.
+            </div>}
 
-            <button
+            {canEditProformas && <button
               type="button"
               onClick={async () => {
-                if (!selectedProforma) return;
+                if (!canEditProformas || !selectedProforma) return;
                 try {
                   const res = await crmApi.generateProformaShareLink(selectedProforma.id);
                   const token = res.shareToken || res.data?.shareToken || '';
@@ -737,21 +736,21 @@ export default function ProformasView({
             >
               <Link2 className="w-4 h-4 text-[#E56B1E]" />
               <span>کپی لینک تایید آنلاین مشتری</span>
-            </button>
+            </button>}
 
-            <button
+            {canViewProformas && <button
               type="button"
               onClick={() => setShowCustomerPanelModal(true)}
               className="px-3.5 py-2 text-xs font-semibold text-crm-g800 bg-crm-g100 border border-crm-g300 rounded-md hover:bg-crm-g200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Eye className="w-4 h-4" />
               پیش‌نمایش پنل مشتری و پرداخت
-            </button>
+            </button>}
 
-            <button
+            {canEditProformas && <button
               type="button"
               onClick={async () => {
-                if (!selectedProforma) return;
+                if (!canEditProformas || !selectedProforma) return;
                 try {
                   await crmApi.createProformaRevision(selectedProforma.id, 'ایجاد نسخه اصلاحی از میزکار پیش‌فاکتور');
                   await onRefreshBootstrap();
@@ -763,12 +762,12 @@ export default function ProformasView({
               className="px-3 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 cursor-pointer whitespace-nowrap"
             >
               نسخه اصلاحی
-            </button>
+            </button>}
 
-            <button
+            {canEditProformas && <button
               type="button"
               onClick={async () => {
-                if (!selectedProforma) return;
+                if (!canEditProformas || !selectedProforma) return;
                 if (selectedProforma.currency !== 'TOMAN' && selectedProforma.currency !== 'IRR') {
                   onShowToast('تبدیل انجام نشد؛ ارز مبدأ سند نامشخص است.', 'error');
                   return;
@@ -786,12 +785,12 @@ export default function ProformasView({
               className="px-3 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               تبدیل {selectedProforma.currency === 'TOMAN' ? 'به ریال' : selectedProforma.currency === 'IRR' ? 'به تومان' : 'ارز نامشخص'}
-            </button>
+            </button>}
 
-            <button
+            {canCreateOrders && <button
               type="button"
               onClick={async () => {
-                if (!selectedProforma) return;
+                if (!canCreateOrders || !selectedProforma) return;
                 try {
                   const res = await crmApi.createOrderFromProforma(selectedProforma.id);
                   await onRefreshBootstrap();
@@ -807,9 +806,9 @@ export default function ProformasView({
               className="px-3 py-2 text-xs font-semibold text-white bg-[#2E2F33] rounded-md hover:bg-[#2E2F33] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               تبدیل به سفارش
-            </button>
+            </button>}
 
-            <button
+            {canViewProformas && <button
               type="button"
               onClick={() => window.print()}
               className="px-3.5 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
@@ -818,7 +817,7 @@ export default function ProformasView({
               {previewDocMode === 'final_invoice'
                 ? 'چاپ / PDF فاکتور نهایی'
                 : 'چاپ / PDF پیش‌فاکتور (بدون مهر)'}
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -834,7 +833,7 @@ export default function ProformasView({
                     ? `فاکتور فروش نهایی شماره ${toPersianDigits(selectedProforma.finalInvoiceSerial || '')} صادر شده است`
                     : 'پرداخت مشتری در سایت انجام شد — آماده صدور فاکتور فروش نهایی'}
                 </div>
-                <div className="text-[11px] text-crm-g600 tabular-nums">
+                {canViewFinancials ? <div className="text-[11px] text-crm-g600 tabular-nums">
                   روش پرداخت:{' '}
                   <span className="font-semibold">
                     {selectedProforma.selectedPaymentMethod
@@ -843,11 +842,11 @@ export default function ProformasView({
                   </span>{' '}
                   · کد پیگیری: <span className="font-semibold">{selectedProforma.paymentReference || '—'}</span>{' '}
                   · تاریخ تسویه: {selectedProforma.paidAt || '—'}
-                </div>
+                </div> : <div className="text-[11px] text-crm-g600">وضعیت پرداخت ثبت شده است؛ مشاهده جزئیات مالی نیازمند مجوز مالی است.</div>}
               </div>
 
               <div className="flex items-center gap-4 flex-wrap">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-crm-g800 cursor-pointer select-none">
+                {canIssueFinalInvoice && <label className="inline-flex items-center gap-2 text-xs font-medium text-crm-g800 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={includeStampDraft}
@@ -856,9 +855,9 @@ export default function ProformasView({
                   />
                   <Stamp className="w-4 h-4 text-crm-g600" />
                   درج مهر فروشنده روی فاکتور نهایی
-                </label>
+                </label>}
 
-                <button
+                {canIssueFinalInvoice && <button
                   type="button"
                   disabled={isIssuingFinal}
                   onClick={handleIssueFinalInvoice}
@@ -870,7 +869,7 @@ export default function ProformasView({
                     <CheckCircle2 className="w-4 h-4" />
                   )}
                   {isFinalIssued ? 'به‌روزرسانی وضعیت مهر فاکتور نهایی' : 'صدور فاکتور فروش نهایی'}
-                </button>
+                </button>}
               </div>
             </div>
           )}
@@ -883,6 +882,7 @@ export default function ProformasView({
             </div>
           )}
 
+          <fieldset disabled={!canEditProformas} className="contents" aria-label="ویرایش پیش‌فاکتور">
           {/* Section 1: Buyer Info & Pricing Settings */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             {/* Buyer Details Card */}
@@ -1288,7 +1288,7 @@ export default function ProformasView({
                       <td className="py-2 px-2 space-y-1">
                         <input
                           type="text"
-                          value={item.title}
+                          value={formatStructuredValue(item.title)}
                           onChange={(e) => updateLineItem(idx, { title: e.target.value })}
                           placeholder="مثلاً: تسمه چمفر (FORZA 4PL * 9160 * 755)"
                           className="w-full px-2 py-1 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand-hover"
@@ -1310,7 +1310,7 @@ export default function ProformasView({
                           />
                           <input
                             type="text"
-                            value={item.technicalSpecs || ''}
+                            value={formatStructuredValue(item.technicalSpecs)}
                             onChange={(e) => updateLineItem(idx, { technicalSpecs: e.target.value })}
                             placeholder="مشخصات فنی"
                             className="px-1.5 py-0.5 text-[10.5px] border border-crm-g200 rounded text-crm-g600"
@@ -1332,7 +1332,7 @@ export default function ProformasView({
                       <td className="py-2 px-2">
                         <input
                           type="text"
-                          value={item.unit}
+                          value={formatStructuredValue(item.unit)}
                           onChange={(e) => updateLineItem(idx, { unit: e.target.value })}
                           placeholder="حلقه / عدد"
                           className="w-full px-2 py-1 border border-crm-g300 rounded text-center focus:outline-none focus:border-crm-brand-hover"
@@ -1451,6 +1451,7 @@ export default function ProformasView({
               </div>
             </div>
           </div>
+          </fieldset>
 
           {/* Section 3: Live Printable Official Document Preview */}
           <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
@@ -1477,7 +1478,7 @@ export default function ProformasView({
                 >
                   پیش‌فاکتور (بدون مهر)
                 </button>
-                <button
+                {canViewFinalInvoices && <button
                   type="button"
                   disabled={!isFinalIssued}
                   onClick={() => setPreviewDocMode('final_invoice')}
@@ -1490,7 +1491,7 @@ export default function ProformasView({
                   }`}
                 >
                   فاکتور فروش نهایی
-                </button>
+                </button>}
               </div>
             </div>
 
@@ -1530,7 +1531,7 @@ export default function ProformasView({
         </div>
 
         {/* Customer Panel Live Preview Modal */}
-        {showCustomerPanelModal && (
+        {showCustomerPanelModal && canViewProformas && (
           <CustomerPanelPreviewModal
             proforma={livePreviewProforma}
             seller={sellerProfile}
@@ -1559,7 +1560,7 @@ export default function ProformasView({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <button
+          {canExportProformas && <button
             type="button"
             onClick={() => {
               exportProformasToExcel(proformas);
@@ -1569,9 +1570,9 @@ export default function ProformasView({
           >
             <Download className="w-4 h-4 text-[#E56B1E]" />
             <span>خروجی اکسل پیش‌فاکتورها</span>
-          </button>
+          </button>}
 
-          <button
+          {canEditSellerSettings && <button
             type="button"
             onClick={() => {
               setSellerForm(sellerProfile);
@@ -1581,16 +1582,16 @@ export default function ProformasView({
           >
             <Settings className="w-4 h-4" />
             تنظیمات فروشنده ({sellerProfile.name}) و مهر
-          </button>
+          </button>}
 
-          <button
+          {canCreateProformas && <button
             type="button"
-            onClick={() => handleCreateNewProforma('manual')}
+            onClick={handleCreateNewProforma}
             className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             ثبت پیش‌فاکتور جدید
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -1609,7 +1610,7 @@ export default function ProformasView({
             <FileText className="w-3.5 h-3.5" />
             پیش‌فاکتورها
           </button>
-          <button
+          {canViewFinalInvoices && <button
             type="button"
             onClick={() => setListSubTab('final_invoices')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 cursor-pointer transition-colors ${
@@ -1620,7 +1621,7 @@ export default function ProformasView({
           >
             <Receipt className="w-3.5 h-3.5" />
             فاکتورهای نهایی صادرشده ({toPersianDigits(finalInvoices.length)})
-          </button>
+          </button>}
         </div>
 
         {syncState && (syncState.isPaused || !syncState.pollingEnabled || syncState.consecutiveFailures > 0) && (
@@ -1792,7 +1793,7 @@ export default function ProformasView({
             <div className="flex items-center justify-center gap-3 flex-wrap pt-2">
               <button
                 type="button"
-                onClick={() => handleCreateNewProforma('manual')}
+                onClick={() => handleCreateNewProforma()}
                 className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
@@ -1893,16 +1894,16 @@ export default function ProformasView({
                               onClick={() => openProformaEditor(p)}
                               className="px-2.5 py-1 text-[11px] font-semibold text-crm-brand-hover bg-crm-brand-soft border border-crm-brand-line rounded hover:bg-crm-brand-soft cursor-pointer"
                             >
-                              قیمت‌گذاری
+                              {canEditProformas ? 'قیمت‌گذاری' : 'مشاهده'}
                             </button>
-                            <button
+                            {canDeleteProformas && <button
                               type="button"
                               onClick={() => handleDeleteProforma(p.id)}
                               className="p-1.5 text-crm-g400 hover:text-crm-danger cursor-pointer"
                               title="حذف"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -1916,7 +1917,7 @@ export default function ProformasView({
       </div>
 
       {/* Standalone Final Invoice Viewer Modal */}
-      {viewingFinalInvoice && (
+      {viewingFinalInvoice && canViewFinalInvoices && (
         <div
           className="fixed inset-0 z-50 bg-crm-g900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
           dir="rtl"
@@ -1993,7 +1994,7 @@ export default function ProformasView({
       )}
 
       {/* Seller Profile & Digital Stamp Settings Modal */}
-      {showSellerSettingsModal && (
+      {showSellerSettingsModal && canEditSellerSettings && (
         <div
           className="fixed inset-0 z-50 bg-crm-g900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           dir="rtl"

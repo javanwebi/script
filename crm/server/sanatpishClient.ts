@@ -670,7 +670,7 @@ export async function pollSanatpishNow(options: {
 
       const inquiryOutboxEvents: OutboxEvent[] = [];
       crmRepo.update((d) => {
-        const defaultPl = d.priceLists.find((p) => p.isDefault) || d.priceLists[0];
+        const defaultPl = d.priceLists.find((p) => p.isDefault && p.isActive);
         const now = new Date().toISOString();
 
         // 1. Upsert customers strictly by composite externalId (never merge on phone/name collision)
@@ -685,12 +685,10 @@ export async function pollSanatpishNow(options: {
               (c.portalAccount?.portalUserId && c.portalAccount.portalUserId === extCustomerId)
           );
 
-          const matchedPl =
-            d.priceLists.find(
-              (pl) =>
-                pl.id === rc.priceListId ||
-                (rc.gradeCode && pl.code.toUpperCase() === String(rc.gradeCode).toUpperCase())
-            ) || defaultPl;
+          const requestedGrade=String(rc.priceListId||rc.gradeCode||'').trim();
+          const matchedPl=requestedGrade
+            ?d.priceLists.find(pl=>pl.isActive&&(pl.id===requestedGrade||pl.code.toUpperCase()===requestedGrade.toUpperCase()))
+            :defaultPl;
 
           if (existingIdx < 0) {
             const creditLimit = Math.max(0, Number(rc.creditLimit) || 0);
@@ -712,7 +710,7 @@ export async function pollSanatpishNow(options: {
               description: rc.notes ? String(rc.notes) : undefined,
               owner: 'وب‌سایت sanatpish.com',
               priceListId: matchedPl?.id,
-              gradeCode: matchedPl?.code || String(rc.gradeCode || 'E'),
+              gradeCode: matchedPl?.code || (rc.gradeCode?String(rc.gradeCode):undefined),
               paymentProfile: {
                 allowedMethods,
                 defaultMethod: allowedMethods[0],

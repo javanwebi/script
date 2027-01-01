@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2, PackageCheck, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { canAct, canViewModule } from '../../navigation';
+import type { EffectiveAuthInfo } from '../../types';
 import { crmApi } from '../../services/crmApi';
 import { toPersianDigits } from '../../utils/persian';
 
-type TabId = 'tasks' | 'exit' | 'receipts' | 'discrepancies' | 'stock';
+type TabId = 'tasks' | 'exit' | 'receipts' | 'discrepancies' | 'stock' | 'official';
 type Row = Record<string, any>;
 
 const TABS: { id: TabId; label: string }[] = [
@@ -11,7 +13,8 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'exit', label: 'بررسی خروج' },
   { id: 'receipts', label: 'رسید ورودی' },
   { id: 'discrepancies', label: 'مغایرت موجودی' },
-  { id: 'stock', label: 'دفتر موجودی' },
+  { id: 'official', label: 'موجودی سپیدار و تعهد رسمی' },
+  { id: 'stock', label: 'دفتر عملیات داخلی' },
 ];
 
 const TASK_STATUS: Record<string, string> = {
@@ -38,8 +41,8 @@ const todayCode = (prefix: string) => {
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   return `${prefix}-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 };
-const num = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : toPersianDigits(Number(v).toLocaleString('en-US')));
-const dateText = (v: unknown) => (v ? toPersianDigits(String(v).slice(0, 16).replace('T', ' ')) : '—');
+const num = (v: unknown) => { if(v===null||v===undefined||v==='')return '—';const parsed=Number(v);return Number.isFinite(parsed)?toPersianDigits(parsed.toLocaleString('en-US')):'—'; };
+const dateText = (v: unknown) => { if(!v)return '—';const raw=String(v);const parsed=new Date(raw.length===10?raw+'T12:00:00+03:30':raw);return Number.isFinite(parsed.getTime())?new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:raw.length>10?'2-digit':undefined,minute:raw.length>10?'2-digit':undefined}).format(parsed):'تاریخ نامعتبر'; };
 
 function StatusPill({ tone, children }: { tone: 'blue' | 'emerald' | 'orange' | 'rose' | 'slate'; children: React.ReactNode }) {
   const cls: Record<string, string> = {
@@ -118,8 +121,14 @@ function RecordList<T extends Row>({ rows, empty, columns, card }: {
   );
 }
 
-export default function WarehouseOperationsView({ onShowToast }: { onShowToast: (msg: string, type?: 'success' | 'error') => void }) {
-  const [tab, setTab] = useState<TabId>('tasks');
+export default function WarehouseOperationsView({ onShowToast,effectiveAuth,initialTab }: { onShowToast: (msg: string, type?: 'success' | 'error') => void;effectiveAuth?:EffectiveAuthInfo;initialTab?:TabId }) {
+  const canShipping=canViewModule(effectiveAuth,'shipping'),canSupply=canViewModule(effectiveAuth,'supply');
+  const canCreateReservations=canAct(effectiveAuth,'supply','create');
+  const canReleaseReservations=canAct(effectiveAuth,'supply','edit');
+  const canCreateShipping=canAct(effectiveAuth,'shipping','create');
+  const canEditShipping=canAct(effectiveAuth,'shipping','edit');
+  const visibleTabs=TABS.filter(t=>['tasks','exit'].includes(t.id)?canShipping:canSupply);
+  const [tab, setTab] = useState<TabId>(initialTab&&visibleTabs.some(item=>item.id===initialTab)?initialTab:(canShipping?'tasks':'official'));
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Row[]>([]);
@@ -128,6 +137,7 @@ export default function WarehouseOperationsView({ onShowToast }: { onShowToast: 
   const [discrepancies, setDiscrepancies] = useState<Row[]>([]);
   const [ledger, setLedger] = useState<Row[]>([]);
   const [locations, setLocations] = useState<Row[]>([]);
+  const [reservableOrders, setReservableOrders] = useState<Row[]>([]);
   const [skuFilter, setSkuFilter] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -135,22 +145,29 @@ export default function WarehouseOperationsView({ onShowToast }: { onShowToast: 
     setLoading(true);
     setLoadError(null);
     try {
-      const [t, e, r, d, l, loc] = await Promise.all([
-        crmApi.fulfillmentTasks(), crmApi.warehouseExitChecks(), crmApi.warehouseReceipts(),
-        crmApi.warehouseDiscrepancies(), crmApi.warehouseLedger(''), crmApi.warehouseLocations(),
+      const results = await Promise.allSettled([
+        canShipping?crmApi.fulfillmentTasks():Promise.resolve({data:[]}),
+        canShipping?crmApi.warehouseExitChecks():Promise.resolve({data:[]}),
+        canSupply?crmApi.warehouseReceipts():Promise.resolve({data:[]}),
+        canSupply?crmApi.warehouseDiscrepancies():Promise.resolve({data:[]}),
+        canSupply?crmApi.warehouseLedger(''):Promise.resolve({data:[]}),
+        canSupply?crmApi.warehouseLocations():Promise.resolve({data:[]}),
+        canSupply?crmApi.getReservableOrders():Promise.resolve({data:[]}),
       ]);
-      setTasks(t.data || []);
-      setExitChecks(e.data || []);
-      setReceipts(r.data || []);
-      setDiscrepancies(d.data || []);
-      setLedger(l.data || []);
-      setLocations(loc.data || []);
+      const setters=[setTasks,setExitChecks,setReceipts,setDiscrepancies,setLedger,setLocations,setReservableOrders];
+      const names=['کارهای انبار','بررسی خروج','رسید ورودی','مغایرت','دفتر داخلی','جانمایی','سفارش‌های قابل رزرو'];
+      const failures:string[]=[];
+      results.forEach((r,i)=>{
+        if(r.status==='fulfilled')setters[i](r.value.data||[]);
+        else{setters[i]([]);failures.push(names[i]);}
+      });
+      if(failures.length)setLoadError('دسترسی یا بارگذاری این بخش‌ها ممکن نیست: '+failures.join('، '));
     } catch (err: any) {
       setLoadError(err?.message || 'خطا در بارگذاری اطلاعات انبار');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canSupply,canShipping]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -191,7 +208,7 @@ export default function WarehouseOperationsView({ onShowToast }: { onShowToast: 
         <div className="min-w-0">
           <h1 className="crm-page-title">عملیات انبار</h1>
           <p className="crm-page-sub">
-            {loading ? 'در حال بارگذاری…' : `${toPersianDigits(openTasks)} کار باز · ${toPersianDigits(exitChecks.length)} بررسی خروج · ${toPersianDigits(discrepancies.length)} مغایرت ثبت‌شده`}
+            {loading ? 'در حال بارگذاری…' : [canShipping?`${toPersianDigits(openTasks)} کار باز · ${toPersianDigits(exitChecks.length)} بررسی خروج`:'',canSupply?`${toPersianDigits(discrepancies.length)} مغایرت ثبت‌شده`:''].filter(Boolean).join(' · ')}
           </p>
         </div>
         <button type="button" onClick={() => void load()} className="btn-secondary" disabled={loading}>
@@ -203,50 +220,67 @@ export default function WarehouseOperationsView({ onShowToast }: { onShowToast: 
       {loadError && <Notice tone="error">{loadError}</Notice>}
 
       <div className="crm-tabs" role="tablist" aria-label="بخش‌های انبار">
-        {TABS.map((t) => (
+        {visibleTabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
         ))}
       </div>
 
-      {tab === 'tasks' && (
+      {canShipping && tab === 'tasks' && (
         <TasksPanel
           tasks={tasks}
           busy={busy}
+          canCreate={canCreateShipping}
+          canEdit={canEditShipping}
           onAdvance={(id, status) => run(() => crmApi.fulfillmentUpdateTask(id, { status }), `وضعیت به «${TASK_STATUS[status]}» تغییر کرد.`)}
           onCreate={(body) => run(() => crmApi.fulfillmentCreateTask(body), 'کار انبارداری ثبت شد.')}
           onSaveItem={(taskId, itemId, patch) => run(() => crmApi.fulfillmentUpdateItem(taskId, itemId, patch), 'قلم کار ذخیره شد.')}
         />
       )}
 
-      {tab === 'exit' && (
+      {canShipping && tab === 'exit' && (
         <ExitPanel
           rows={exitChecks}
           busy={busy}
+          canCreate={canCreateShipping}
+          canReview={canEditShipping}
           onCreate={(body) => run(() => crmApi.warehouseCreateExitCheck(body), 'بررسی خروج ثبت شد.')}
+          onReview={(id,status)=>run(()=>crmApi.warehouseReviewExitCheck(id,status),'نتیجه کنترل خروج ثبت شد.')}
         />
       )}
 
-      {tab === 'receipts' && (
+      {canSupply && tab === 'receipts' && (
         <ReceiptsPanel
           rows={receipts}
           busy={busy}
+          canCreate={canCreateReservations}
           onCreate={(body) => run(() => crmApi.warehouseCreateReceipt(body), 'رسید ورودی ثبت شد.')}
         />
       )}
 
-      {tab === 'discrepancies' && (
+      {canSupply && tab === 'discrepancies' && (
         <DiscrepancyPanel
           rows={discrepancies}
           locations={locations}
           locationName={locationName}
           busy={busy}
+          canCreate={canCreateReservations}
           onCreate={(body) => run(() => crmApi.warehouseCreateDiscrepancy(body), 'مغایرت ثبت شد.')}
         />
       )}
 
-      {tab === 'stock' && (
+      {canSupply && tab === 'official' && (
+        <OfficialStockPanel
+          canCreate={canCreateReservations}
+          canRelease={canReleaseReservations}
+          orders={reservableOrders}
+          busy={busy}
+          onCreate={(body) => run(() => crmApi.createOfficialCommitment(body), 'رزرو رسمی سپیدار برای ۲۴ ساعت ثبت شد.')}
+        />
+      )}
+
+      {canSupply && tab === 'stock' && (
         <StockPanel
           rows={ledger}
           locations={locations}
@@ -255,6 +289,7 @@ export default function WarehouseOperationsView({ onShowToast }: { onShowToast: 
           onSku={setSkuFilter}
           onSearch={() => void reloadLedger(skuFilter)}
           busy={busy}
+          canEdit={canReleaseReservations}
           onAdjust={(body) => run(() => crmApi.warehouseAdjustStock(body), 'موجودی تعدیل شد.')}
         />
       )}
@@ -262,11 +297,161 @@ export default function WarehouseOperationsView({ onShowToast }: { onShowToast: 
   );
 }
 
+
+/* Official source stock: separate from the native movement ledger. */
+function OfficialStockPanel({canCreate,canRelease,orders,busy,onCreate}:{canCreate:boolean;canRelease:boolean;orders:Row[];busy:boolean;onCreate:(body:Record<string,unknown>)=>Promise<boolean>}){
+  const [search,setSearch]=useState('');
+  const [q,setQ]=useState('');
+  const [page,setPage]=useState(1);
+  const [reload,setReload]=useState(0);
+  const [data,setData]=useState<Awaited<ReturnType<typeof crmApi.officialStock>>['data']|null>(null);
+  const [error,setError]=useState('');
+  const [pending,setPending]=useState(true);
+  const [commitments,setCommitments]=useState<Row[]>([]);
+  const [releaseReason,setReleaseReason]=useState<Record<string,string>>({});
+  const [orderId,setOrderId]=useState('');
+  const [stockId,setStockId]=useState('');
+  const [quantity,setQuantity]=useState('1');
+  const [reservationCode,setReservationCode]=useState(()=>todayCode('RSV'));
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    setPending(true);setError('');
+    Promise.all([crmApi.officialStock(page,q,controller.signal),crmApi.officialCommitments(controller.signal)]).then(([stock,holds])=>{
+      if(!controller.signal.aborted){setData(stock.data);setCommitments(holds.data||[]);}
+    }).catch(e=>{if(!controller.signal.aborted)setError(e?.message||'دریافت موجودی و تعهدهای رسمی ممکن نیست.');})
+    .finally(()=>{if(!controller.signal.aborted)setPending(false);});
+    return ()=>controller.abort();
+  },[page,q,reload]);
+
+  const quantityText=(v:unknown)=>v==null?'—':toPersianDigits(String(v));
+  const orderOptions=useMemo(()=>orders.filter(order=>['confirmed','in_progress'].includes(String(order.status))),[orders]);
+  const selectedOrder=orderOptions.find(order=>String(order.id)===orderId);
+  const verifiedStock=(data?.rows||[]).filter(row=>row.status==='verified'&&Number(row.remaining)>0);
+  const selectedStock=verifiedStock.find(row=>String(row.id)===stockId);
+  const orderLines=selectedOrder&&selectedStock
+    ? (Array.isArray(selectedOrder.items)?selectedOrder.items:[]).filter((line:Row)=>String(line.sku)===String(selectedStock.code))
+    : [];
+  const orderQuantity=orderLines.reduce((sum:number,line:Row)=>sum+Number(line.quantity||0),0);
+  const suppliedQuantity=orderLines.reduce((sum:number,line:Row)=>sum+Number(line.suppliedQuantity||0),0);
+  const alreadyHeld=commitments.filter(row=>row.status==='active'&&row.origin_type==='warehouse_hold'&&
+    String(row.origin_id)===orderId&&String(row.item_ref)===String(selectedStock?.itemRef)&&Date.parse(String(row.expires_at||''))>Date.now())
+    .reduce((sum:number,row:Row)=>sum+Number(row.quantity||0),0);
+  const orderRemaining=Math.max(0,orderQuantity-suppliedQuantity-alreadyHeld);
+  const stockRemaining=Number(selectedStock?.remaining||0);
+  const maxQuantity=Math.min(orderRemaining,stockRemaining);
+  const stockOptions=verifiedStock.filter(row=>{
+    if(!selectedOrder)return false;
+    return (Array.isArray(selectedOrder.items)?selectedOrder.items:[]).some((line:Row)=>String(line.sku)===String(row.code)&&Number(line.quantity||0)>Number(line.suppliedQuantity||0));
+  });
+
+  const create=async(event:React.FormEvent)=>{
+    event.preventDefault();setError('');
+    const amount=Number(quantity);
+    if(!reservationCode.trim()||!selectedOrder||!selectedStock||!Number.isFinite(amount)||amount<=0||!data?.configured||!data.fresh){
+      setError('اتصال و snapshot تازه سپیدار، سفارش، کالای معتبر و مقدار مثبت الزامی است.');return;
+    }
+    if(amount>maxQuantity){setError('مقدار رزرو از مانده سفارش یا موجودی آزاد سپیدار بیشتر است.');return;}
+    const ok=await onCreate({
+      order_id:orderId,
+      reservation_code:reservationCode.trim(),
+      lines:[{
+        item_ref:selectedStock.itemRef,
+        warehouse_ref:selectedStock.warehouseRef,
+        fiscal_year_ref:selectedStock.fiscalYearRef,
+        tracing_ref:selectedStock.tracingRef||'',
+        unit_title:selectedStock.unit,
+        quantity:String(quantity),
+      }],
+    });
+    if(ok){
+      setReservationCode(todayCode('RSV'));setOrderId('');setStockId('');setQuantity('1');
+      setReload(value=>value+1);
+    }
+  };
+
+  const release=async(row:Row)=>{
+    const reason=(releaseReason[String(row.id)]||'').trim();
+    if(reason.length<3){setError('برای آزادسازی رزرو، علت حداقل سه نویسه‌ای لازم است.');return;}
+    if(!window.confirm('رزرو از موجودی آزاد سپیدار با علت ثبت‌شده آزاد شود؟'))return;
+    try{
+      await crmApi.releaseOfficialCommitment(String(row.id),reason);
+      setReleaseReason(value=>({...value,[String(row.id)]:''}));
+      setReload(value=>value+1);
+      setError('');
+    }catch(e:any){setError(e?.message||'آزادسازی تعهد رسمی انجام نشد.');}
+  };
+  const orderLabel=(row:Row)=>{
+    const order=orders.find(item=>String(item.id)===String(row.origin_id));
+    return order?order.orderNumber+' · '+order.customerName:String(row.origin_id||'—');
+  };
+  const dateLabel=(value:unknown)=>{
+    if(!value)return '—';const parsed=new Date(String(value));
+    return Number.isFinite(parsed.getTime())?parsed.toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}):'تاریخ نامعتبر';
+  };
+
+  return <div className="space-y-4">
+    <Panel title="موجودی رسمی سپیدار و مانده قابل رزرو">
+      <div className="px-4 py-3 space-y-3">
+        <p className="text-sm text-crm-ink-muted">موجودی فیزیکی فقط از snapshot کامل سپیدار خوانده می‌شود. تعهدهای فعال CRM یک‌بار از مانده آزاد کسر می‌شوند؛ دفتر تعدیلات دستی در بخش جداگانه قرار دارد.</p>
+        <form className="flex flex-wrap gap-2" onSubmit={event=>{event.preventDefault();setPage(1);setQ(search.trim());setReload(value=>value+1);}}>
+          <input className="input-crm flex-1 min-w-0" value={search} onChange={event=>setSearch(event.target.value)} placeholder="کد کالا، نام، انبار یا سال مالی" aria-label="جستجوی موجودی رسمی"/>
+          <button type="submit" className="btn-secondary">جستجو</button>
+          <button type="button" className="btn-secondary" onClick={()=>setReload(value=>value+1)} disabled={pending}><RefreshCw className="w-4 h-4"/> به‌روزرسانی</button>
+        </form>
+        {pending&&<p role="status" className="text-sm text-crm-ink-muted">در حال دریافت snapshot رسمی…</p>}
+        {error&&<Notice tone="error">{error}</Notice>}
+        {data&&!data.configured&&<Notice tone="error">اتصال سپیدار فعال نیست؛ رزرو رسمی غیرفعال است.</Notice>}
+        {data?.configured&&!data.fresh&&<Notice tone="error">snapshot موجودی تازه و کامل نیست؛ هیچ رزرو جدیدی مجاز نیست.</Notice>}
+        {data?.readAt&&<p className="text-xs text-crm-ink-muted">آخرین خواندن موجودی: {dateLabel(data.readAt)}</p>}
+      </div>
+      {data?.configured&&<RecordList rows={data.rows} empty="موجودی مطابق جستجو یافت نشد." columns={[
+        {key:'item',label:'کالا',render:r=><><div className="font-semibold">{r.title||r.code}</div><div className="text-xs text-crm-ink-muted" dir="ltr">{r.code} · شناسه {r.itemRef}</div></>},
+        {key:'warehouse',label:'انبار / سال مالی',render:r=><>{r.warehouse}<div className="text-xs text-crm-ink-muted">{r.fiscalYear}{r.tracingRef?' · ردیابی '+r.tracingRef:''}</div></>},
+        {key:'unit',label:'واحد',render:r=>r.unit},
+        {key:'physical',label:'موجودی سپیدار',render:r=>quantityText(r.physical)},
+        {key:'reserved',label:'رزرو و تعهد',render:r=>quantityText(r.reserved)},
+        {key:'remaining',label:'مانده قابل رزرو',render:r=>r.status==='verified'?<span className="font-semibold">{quantityText(r.remaining)}</span>:<StatusPill tone="orange">نیازمند بررسی</StatusPill>}
+      ]} card={r=><div className="space-y-2"><div className="font-semibold">{r.title||r.code}</div><div className="text-xs text-crm-ink-muted">{r.code} · {r.warehouse} · {r.fiscalYear} · {r.unit}</div><div className="grid grid-cols-3 gap-2 text-sm"><span>فیزیکی: {quantityText(r.physical)}</span><span>تعهد: {quantityText(r.reserved)}</span><span>آزاد: {r.status==='verified'?quantityText(r.remaining):'نامشخص'}</span></div></div>}/>}
+      {data?.configured&&<div className="flex flex-wrap items-center justify-between px-4 py-3 gap-2">
+        <span className="text-xs text-crm-ink-muted">{quantityText(data.total)} ردیف · صفحه {quantityText(page)}</span>
+        <div className="flex gap-2"><button className="btn-secondary" disabled={page<=1} onClick={()=>setPage(value=>value-1)}>قبلی</button><button className="btn-secondary" disabled={page*data.pageSize>=data.total} onClick={()=>setPage(value=>value+1)}>بعدی</button></div>
+      </div>}
+    </Panel>
+
+    {canCreate&&<Panel title="رزرو رسمی برای سفارش تأییدشده">
+      <form onSubmit={create} className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Field label="کد رزرو"><input className="input-crm w-full" value={reservationCode} onChange={event=>setReservationCode(event.target.value)} /></Field>
+        <Field label="سفارش / مشتری"><select className="input-crm w-full" value={orderId} onChange={event=>{setOrderId(event.target.value);setStockId('');}}><option value="">انتخاب سفارش</option>{orderOptions.map(order=><option key={order.id} value={order.id}>{order.orderNumber} · {order.customerName}</option>)}</select></Field>
+        <Field label="کالای رسمی و محل موجودی"><select className="input-crm w-full" value={stockId} onChange={event=>setStockId(event.target.value)} disabled={!orderId}><option value="">انتخاب کالا / انبار</option>{stockOptions.map(row=><option key={row.id} value={row.id}>{row.code} · {row.warehouse} · {row.fiscalYear} · آزاد {quantityText(row.remaining)}</option>)}</select></Field>
+        <Field label="مقدار رزرو" hint={selectedStock?'حداکثر '+quantityText(maxQuantity)+' بر اساس مانده سفارش و موجودی رسمی':'فقط موجودی تأییدشده قابل انتخاب است'}><input className="input-crm w-full" type="number" min="0.000001" step="0.000001" max={maxQuantity||undefined} value={quantity} onChange={event=>setQuantity(event.target.value)} /></Field>
+        <div className="flex items-end"><button type="submit" className="crm-primary-action w-full" disabled={busy||pending||!data?.configured||!data.fresh||!selectedOrder||!selectedStock||!quantity||Number(quantity)>maxQuantity}><Plus className="inline h-4 w-4 ml-1"/>ثبت رزرو ۲۴ ساعته</button></div>
+      </form>
+      <div className="px-4 pb-3 text-xs text-crm-ink-muted">رزرو فقط با تطبیق کد کالای سپیدار با قلم سفارش ثبت می‌شود؛ شناسه انبار، سال مالی و واحد دقیق حفظ می‌شوند. انقضا در سرور دقیقاً ۲۴ ساعت است.</div>
+    </Panel>}
+
+    <Panel title="تعهدهای رسمی و رزروهای عملیاتی CRM">
+      <div className="px-4 py-3 text-sm text-crm-ink-muted">این تعهدها در همان projection موجودی سپیدار کسر شده‌اند؛ رزروهای پیش‌فاکتور و نگهداشت انبار دوباره از دفتر تعدیلات دستی کم نمی‌شوند.</div>
+      <RecordList rows={commitments} empty="تعهد رسمی یا رزرو عملیاتی ثبت نشده است." columns={[
+        {key:'code',label:'کد رزرو',render:r=><><strong>{r.reservation_code}</strong><div className="text-xs text-crm-ink-muted">{r.origin_type==='website_request'?'درخواست سایت':r.origin_type==='direct_sale'?'فروش مستقیم':'نگهداشت انبار'}</div></>},
+        {key:'order',label:'سفارش / مشتری',render:r=>orderLabel(r)},
+        {key:'item',label:'کالا / انبار',render:r=><><span dir="ltr">{r.item_ref}</span><div className="text-xs text-crm-ink-muted">{r.warehouse_ref} · {r.fiscal_year_ref} · {r.unit_title}</div></>},
+        {key:'qty',label:'مقدار',render:r=>quantityText(r.quantity)},
+        {key:'expiry',label:'اعتبار',render:r=>dateLabel(r.expires_at)},
+        {key:'status',label:'وضعیت',render:r=><StatusPill tone={r.status==='active'?'blue':r.status==='fulfilled'?'emerald':'slate'}>{r.status==='active'?'فعال':r.status==='fulfilled'?'تکمیل‌شده':r.status==='expired'?'منقضی':'آزادشده'}</StatusPill>},
+        {key:'release',label:'آزادسازی',render:r=>r.status==='active'&&canRelease?<div className="flex gap-2 min-w-[220px]"><input className="input-crm min-w-0 w-32" value={releaseReason[String(r.id)]||''} onChange={event=>setReleaseReason(value=>({...value,[String(r.id)]:event.target.value}))} placeholder="علت" aria-label="علت آزادسازی"/><button className="btn-secondary" type="button" disabled={(releaseReason[String(r.id)]||'').trim().length<3} onClick={()=>void release(r)}>آزادسازی</button></div>:<span className="text-xs text-crm-ink-muted">{r.release_reason||'—'}</span>}
+      ]} card={r=><div className="space-y-2"><div className="font-semibold">{r.reservation_code} · {quantityText(r.quantity)} {r.unit_title}</div><div className="text-xs text-crm-ink-muted">{orderLabel(r)} · کالا {r.item_ref} · انبار {r.warehouse_ref} · {dateLabel(r.expires_at)}</div>{r.status==='active'&&canRelease?<div className="flex gap-2"><input className="input-crm min-w-0 flex-1" value={releaseReason[String(r.id)]||''} onChange={event=>setReleaseReason(value=>({...value,[String(r.id)]:event.target.value}))} placeholder="علت آزادسازی"/><button className="btn-secondary" type="button" disabled={(releaseReason[String(r.id)]||'').trim().length<3} onClick={()=>void release(r)}>آزادسازی</button></div>:<div className="text-xs text-crm-ink-muted">{r.release_reason||'—'}</div>}</div>}/>
+    </Panel>
+  </div>;
+}
+
 /* ---------------- Tasks ---------------- */
 
-function TasksPanel({ tasks, busy, onAdvance, onCreate, onSaveItem }: {
+function TasksPanel({ tasks, busy, canCreate, canEdit, onAdvance, onCreate, onSaveItem }: {
   tasks: Row[];
   busy: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
   onAdvance: (id: string, status: string) => Promise<boolean>;
   onCreate: (body: Row) => Promise<boolean>;
   onSaveItem: (taskId: string, itemId: string, patch: Row) => Promise<boolean>;
@@ -288,14 +473,14 @@ function TasksPanel({ tasks, busy, onAdvance, onCreate, onSaveItem }: {
     <div className="space-y-4">
       <Panel
         title="کارهای انبارداری سفارش‌ها"
-        action={
+        action={canCreate ? (
           <button type="button" className="btn-primary" onClick={() => setShowForm((v) => !v)}>
             <Plus className="w-4 h-4" />
             <span>کار جدید</span>
           </button>
-        }
+        ) : undefined}
       >
-        {showForm && (
+        {showForm && canCreate && (
           <form onSubmit={submit} className="p-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5 border-b border-crm-line bg-crm-canvas/60">
             <Field label="کد کار"><input className="input-crm" dir="ltr" required value={form.task_code} onChange={(e) => setForm({ ...form, task_code: e.target.value })} /></Field>
             <Field label="شماره سفارش"><input className="input-crm" dir="ltr" required value={form.order_id} onChange={(e) => setForm({ ...form, order_id: e.target.value })} /></Field>
@@ -321,7 +506,7 @@ function TasksPanel({ tasks, busy, onAdvance, onCreate, onSaveItem }: {
             { key: 'who', label: 'مسئول', render: (r) => r.assigned_to_name || '—' },
             { key: 'prio', label: 'اولویت', render: (r) => PRIORITY[r.priority] || r.priority },
             { key: 'status', label: 'وضعیت', render: (r) => <StatusPill tone={taskTone(r.status)}>{TASK_STATUS[r.status] || r.status}</StatusPill> },
-            { key: 'act', label: 'اقدام', render: (r) => <TaskActions row={r} busy={busy} onAdvance={onAdvance} /> },
+            { key: 'act', label: 'اقدام', render: (r) => <TaskActions row={r} busy={busy} canEdit={canEdit} onAdvance={onAdvance} /> },
           ]}
           card={(r) => (
             <div className="space-y-3">
@@ -332,7 +517,7 @@ function TasksPanel({ tasks, busy, onAdvance, onCreate, onSaveItem }: {
                 </div>
                 <StatusPill tone={taskTone(r.status)}>{TASK_STATUS[r.status] || r.status}</StatusPill>
               </div>
-              <TaskActions row={r} busy={busy} onAdvance={onAdvance} wide />
+              <TaskActions row={r} busy={busy} canEdit={canEdit} onAdvance={onAdvance} wide />
             </div>
           )}
         />
@@ -355,7 +540,7 @@ function TasksPanel({ tasks, busy, onAdvance, onCreate, onSaveItem }: {
                   </span>
                   {openId === String(t.id) ? <ChevronUp className="w-4 h-4 text-crm-ink-muted" /> : <ChevronDown className="w-4 h-4 text-crm-ink-muted" />}
                 </button>
-                {openId === String(t.id) && <TaskItems taskId={String(t.id)} busy={busy} onSave={onSaveItem} />}
+                {openId === String(t.id) && <fieldset disabled={!canEdit} className="min-w-0"><TaskItems taskId={String(t.id)} busy={busy} onSave={onSaveItem} /></fieldset>}
               </li>
             ))}
           </ul>
@@ -365,9 +550,10 @@ function TasksPanel({ tasks, busy, onAdvance, onCreate, onSaveItem }: {
   );
 }
 
-function TaskActions({ row, busy, onAdvance, wide = false }: { row: Row; busy: boolean; onAdvance: (id: string, status: string) => Promise<boolean>; wide?: boolean }) {
+function TaskActions({ row, busy, canEdit, onAdvance, wide = false }: { row: Row; busy: boolean; canEdit: boolean; onAdvance: (id: string, status: string) => Promise<boolean>; wide?: boolean }) {
   const next = TASK_NEXT[String(row.status)] || [];
   if (next.length === 0) return <span className="text-[12px] text-crm-ink-muted">بسته شده</span>;
+  if (!canEdit) return <span className="text-[12px] text-crm-ink-muted">فقط مشاهده</span>;
   return (
     <div className={`flex flex-wrap gap-1.5 ${wide ? '' : 'justify-start'}`}>
       {next.map((s) => (
@@ -473,13 +659,15 @@ function ItemEditor({ item, busy, onSave }: { item: Row; busy: boolean; onSave: 
 
 /* ---------------- Exit checks ---------------- */
 
-function ExitPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCreate: (body: Row) => Promise<boolean> }) {
-  const [form, setForm] = useState({ check_code: todayCode('EXC'), order_id: '', shipment_id: '', checked_by_name: '', items_passed: '0', items_failed: '0', failure_reason: '', note: '' });
+function ExitPanel({ rows, busy, canCreate, canReview, onCreate,onReview }: { rows: Row[]; busy: boolean; canCreate: boolean; canReview: boolean; onCreate: (body: Row) => Promise<boolean>;onReview:(id:string,status:'passed'|'failed'|'rework')=>Promise<boolean> }) {
+  const [form, setForm] = useState({ check_code: todayCode('EXC'), order_id: '', shipment_id: '', items_passed: '0', items_failed: '0', failure_reason: '', note: '' });
   const failed = Number(form.items_failed) > 0;
+  const exitStatus=(r:Row)=><StatusPill tone={r.status==='passed'?'emerald':r.status==='pending'?'slate':'rose'}>{{passed:'تأیید',failed:'رد',pending:'در انتظار بررسی',rework:'نیازمند اصلاح'}[String(r.status) as 'passed'|'failed'|'pending'|'rework']||'نامشخص'}</StatusPill>;
+  const review=(r:Row)=>canReview&&r.status==='pending'?<div className="flex flex-wrap gap-2"><button disabled={busy||Number(r.items_checked)<=0||Number(r.items_failed)!==0||Number(r.items_passed)!==Number(r.items_checked)} className="btn-secondary" onClick={()=>void onReview(String(r.id),'passed')}>تأیید خروج</button><button disabled={busy} className="btn-secondary" onClick={()=>void onReview(String(r.id),'rework')}>نیازمند اصلاح</button></div>:null;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const ok = await onCreate({
-      ...form, items_passed: Number(form.items_passed), items_failed: Number(form.items_failed),
+      ...form, items_checked:Number(form.items_passed)+Number(form.items_failed), items_passed: Number(form.items_passed), items_failed: Number(form.items_failed),
       failure_reason: failed ? form.failure_reason || null : null, note: form.note || null,
     });
     if (ok) setForm({ ...form, check_code: todayCode('EXC'), items_passed: '0', items_failed: '0', failure_reason: '', note: '' });
@@ -487,6 +675,8 @@ function ExitPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCre
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start">
       <Panel title="ثبت بررسی خروج از انبار">
+        <fieldset disabled={!canCreate} className="contents">
+        <div className="px-4 pt-3 text-xs leading-6 text-crm-ink-muted">این دفتر فقط رویدادهای داخلی و تعدیلات مجاز CRM را ثبت می‌کند؛ موجودی رسمی سپیدار را تغییر نمی‌دهد و جایگزین snapshot رسمی نیست.</div>
         <form onSubmit={submit} className="p-4 space-y-3">
           <p className="text-[13px] text-crm-ink-muted leading-6">
             تا وقتی آخرین بررسی خروج این مرسوله «تأیید» نشده باشد، ثبت خروج مرسوله در بخش ارسال مسدود است.
@@ -495,7 +685,7 @@ function ExitPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCre
             <Field label="کد بررسی"><input className="input-crm" dir="ltr" required value={form.check_code} onChange={(e) => setForm({ ...form, check_code: e.target.value })} /></Field>
             <Field label="شماره سفارش"><input className="input-crm" dir="ltr" required value={form.order_id} onChange={(e) => setForm({ ...form, order_id: e.target.value })} /></Field>
             <Field label="شماره مرسوله" hint="شناسه مرسوله‌ای که این بررسی برای آن انجام می‌شود."><input className="input-crm" dir="ltr" required value={form.shipment_id} onChange={(e) => setForm({ ...form, shipment_id: e.target.value })} /></Field>
-            <Field label="بررسی‌کننده"><input className="input-crm" value={form.checked_by_name} onChange={(e) => setForm({ ...form, checked_by_name: e.target.value })} /></Field>
+            
             <Field label="اقلام تأیید شده"><input className="input-crm tabular-nums" inputMode="numeric" dir="ltr" value={form.items_passed} onChange={(e) => setForm({ ...form, items_passed: e.target.value })} /></Field>
             <Field label="اقلام ردشده"><input className="input-crm tabular-nums" inputMode="numeric" dir="ltr" value={form.items_failed} onChange={(e) => setForm({ ...form, items_failed: e.target.value })} /></Field>
           </div>
@@ -506,9 +696,11 @@ function ExitPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCre
           )}
           <Field label="یادداشت"><input className="input-crm" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
           <div className="flex justify-end">
-            <button type="submit" className="btn-primary" disabled={busy}><ShieldCheck className="w-4 h-4" />ثبت بررسی</button>
+            <button type="submit" className="btn-primary" disabled={busy||!Number.isSafeInteger(Number(form.items_passed))||!Number.isSafeInteger(Number(form.items_failed))||Number(form.items_passed)<0||Number(form.items_failed)<0||Number(form.items_passed)+Number(form.items_failed)<=0}><ShieldCheck className="w-4 h-4" />ثبت بررسی</button>
           </div>
         </form>
+        {!canCreate&&<div className="px-4 pb-4 text-xs text-crm-ink-muted">برای ثبت بررسی خروج، مجوز ایجاد در بخش ارسال لازم است.</div>}
+        </fieldset>
       </Panel>
       <Panel title="بررسی‌های اخیر">
         <RecordList
@@ -518,8 +710,9 @@ function ExitPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCre
             { key: 'code', label: 'کد', render: (r) => <span dir="ltr" className="font-semibold">{r.check_code}</span> },
             { key: 'order', label: 'سفارش / مرسوله', render: (r) => <span dir="ltr">{r.order_id} / {r.shipment_id}</span> },
             { key: 'ok', label: 'تأیید / رد', render: (r) => `${num(r.items_passed)} / ${num(r.items_failed)}` },
-            { key: 'st', label: 'نتیجه', render: (r) => <StatusPill tone={r.status === 'passed' ? 'emerald' : 'rose'}>{r.status === 'passed' ? 'تأیید' : 'رد'}</StatusPill> },
+            { key: 'st', label: 'نتیجه', render: (r) => exitStatus(r) },
             { key: 'at', label: 'زمان', render: (r) => dateText(r.checked_at) },
+            { key:'action',label:'اقدام',render:review },
           ]}
           card={(r) => (
             <div className="flex items-start justify-between gap-2">
@@ -528,7 +721,7 @@ function ExitPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCre
                 <div className="text-[13px] text-crm-ink-muted" dir="ltr">{r.order_id} / {r.shipment_id}</div>
                 <div className="text-[12px] text-crm-ink-muted mt-1">{dateText(r.checked_at)} · {r.checked_by_name || '—'}</div>
               </div>
-              <StatusPill tone={r.status === 'passed' ? 'emerald' : 'rose'}>{r.status === 'passed' ? 'تأیید' : 'رد'}</StatusPill>
+              <div className="space-y-2">{exitStatus(r)}{review(r)}</div>
             </div>
           )}
         />
@@ -539,7 +732,7 @@ function ExitPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCre
 
 /* ---------------- Receipts ---------------- */
 
-function ReceiptsPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; onCreate: (body: Row) => Promise<boolean> }) {
+function ReceiptsPanel({ rows, busy, canCreate, onCreate }: { rows: Row[]; busy: boolean; canCreate: boolean; onCreate: (body: Row) => Promise<boolean> }) {
   const blankItem = () => ({ sku: '', title: '', unit: '', expected_qty: '', received_qty: '', unit_price_rial: '' });
   const [form, setForm] = useState({ receipt_code: todayCode('RC'), supplier_name: '', purchase_reference: '', warehouse_name: '', receipt_date: new Date().toISOString().slice(0, 10), note: '' });
   const [items, setItems] = useState<Row[]>([blankItem()]);
@@ -568,6 +761,7 @@ function ReceiptsPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; o
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">
       <Panel title="ثبت رسید ورودی کالا">
+        <fieldset disabled={!canCreate} className="contents">
         <form onSubmit={submit} className="p-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="شماره رسید"><input className="input-crm" dir="ltr" required value={form.receipt_code} onChange={(e) => setForm({ ...form, receipt_code: e.target.value })} /></Field>
@@ -597,6 +791,8 @@ function ReceiptsPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; o
             <button type="submit" className="btn-primary" disabled={busy}>ثبت رسید</button>
           </div>
         </form>
+        {!canCreate&&<div className="px-4 pb-4 text-xs text-crm-ink-muted">برای ثبت رسید ورودی، مجوز ایجاد در بخش تأمین لازم است.</div>}
+        </fieldset>
       </Panel>
       <Panel title="رسیدهای ثبت‌شده">
         <RecordList
@@ -627,8 +823,8 @@ function ReceiptsPanel({ rows, busy, onCreate }: { rows: Row[]; busy: boolean; o
 
 /* ---------------- Discrepancies ---------------- */
 
-function DiscrepancyPanel({ rows, locations, locationName, busy, onCreate }: {
-  rows: Row[]; locations: Row[]; locationName: (id: unknown) => string; busy: boolean; onCreate: (body: Row) => Promise<boolean>;
+function DiscrepancyPanel({ rows, locations, locationName, busy, canCreate, onCreate }: {
+  rows: Row[]; locations: Row[]; locationName: (id: unknown) => string; busy: boolean; canCreate: boolean; onCreate: (body: Row) => Promise<boolean>;
 }) {
   const [form, setForm] = useState({ discrepancy_code: todayCode('DS'), sku: '', location_id: '', system_qty: '', physical_qty: '', reason_category: 'data_entry', reason_details: '' });
   const diff = form.system_qty !== '' && form.physical_qty !== '' ? Number(form.physical_qty) - Number(form.system_qty) : null;
@@ -642,6 +838,7 @@ function DiscrepancyPanel({ rows, locations, locationName, busy, onCreate }: {
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start">
       <Panel title="ثبت مغایرت موجودی">
+        <fieldset disabled={!canCreate} className="contents">
         <form onSubmit={submit} className="p-4 space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="کد مغایرت"><input className="input-crm" dir="ltr" required value={form.discrepancy_code} onChange={(e) => setForm({ ...form, discrepancy_code: e.target.value })} /></Field>
@@ -667,6 +864,8 @@ function DiscrepancyPanel({ rows, locations, locationName, busy, onCreate }: {
             <button type="submit" className="btn-primary" disabled={busy}>ثبت مغایرت</button>
           </div>
         </form>
+        {!canCreate&&<div className="px-4 pb-4 text-xs text-crm-ink-muted">برای ثبت مغایرت، مجوز ایجاد در بخش تأمین لازم است.</div>}
+        </fieldset>
       </Panel>
       <Panel title="مغایرت‌های ثبت‌شده">
         <RecordList
@@ -698,8 +897,8 @@ function DiscrepancyPanel({ rows, locations, locationName, busy, onCreate }: {
 
 /* ---------------- Stock ledger ---------------- */
 
-function StockPanel({ rows, locations, locationName, sku, onSku, onSearch, busy, onAdjust }: {
-  rows: Row[]; locations: Row[]; locationName: (id: unknown) => string; sku: string; onSku: (v: string) => void; onSearch: () => void; busy: boolean;
+function StockPanel({ rows, locations, locationName, sku, onSku, onSearch, busy, canEdit, onAdjust }: {
+  rows: Row[]; locations: Row[]; locationName: (id: unknown) => string; sku: string; onSku: (v: string) => void; onSearch: () => void; busy: boolean; canEdit: boolean;
   onAdjust: (body: Row) => Promise<boolean>;
 }) {
   const [form, setForm] = useState({ sku: '', quantity_delta: '', warehouse_name: '', location_id: '', actor_name: '', reason: '', note: '' });
@@ -713,7 +912,8 @@ function StockPanel({ rows, locations, locationName, sku, onSku, onSearch, busy,
   };
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-start">
-      <Panel title="تعدیل دستی موجودی">
+      <Panel title="دفتر تعدیلات دستی موجودی">
+        <fieldset disabled={!canEdit} className="contents">
         <form onSubmit={submit} className="p-4 space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="کد کالا (SKU)"><input className="input-crm" dir="ltr" required value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></Field>
@@ -732,6 +932,8 @@ function StockPanel({ rows, locations, locationName, sku, onSku, onSearch, busy,
             <button type="submit" className="btn-primary" disabled={busy}>ثبت تعدیل</button>
           </div>
         </form>
+        {!canEdit&&<div className="px-4 pb-4 text-xs text-crm-ink-muted">برای تعدیل دستی موجودی، مجوز ویرایش انبار لازم است.</div>}
+        </fieldset>
       </Panel>
       <Panel
         title="دفتر موجودی"

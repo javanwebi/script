@@ -313,19 +313,19 @@ export async function resolveSepidyarV1ContactPartyRef(client:Sql,sourceBinding:
 
 /** Reference data is isolated by source binding and, for customer detail, by the resolved party ID. */
 export async function readSepidyarV1ReferencePage(client:Sql,input:{
-  sourceBinding:string;resource:string;pageSize:number;offset:number;partyRef:string|null;
+  sourceBinding:string;generation:number;resource:string;pageSize:number;offset:number;partyRef:string|null;
 }){
-  const {sourceBinding,resource,pageSize,offset,partyRef}=input;
+  const {sourceBinding,generation,resource,pageSize,offset,partyRef}=input;
   const result=await client.query(`
     SELECT external_id,party_ref,is_main,type_code,phone,address,location_ref,zip_code,title,city_title,province_title,
-      item_ref,stock_ref,stock_code,stock_title,item_title,item_code,number,parent_ref,read_at
+      item_ref,stock_ref,stock_code,stock_title,item_title,item_code,number,read_at
     FROM crm.sepidyar_v1_reference_records
-    WHERE source_binding=$1 AND resource=$2 AND ($5::bigint IS NULL OR party_ref=$5::bigint)
-    ORDER BY is_main DESC NULLS LAST,external_id LIMIT $3 OFFSET $4
-  `,[sourceBinding,resource,pageSize,offset,partyRef]);
+    WHERE source_binding=$1 AND generation=$2 AND resource=$3 AND ($6::bigint IS NULL OR party_ref=$6::bigint)
+    ORDER BY is_main DESC NULLS LAST,external_id LIMIT $4 OFFSET $5
+  `,[sourceBinding,generation,resource,pageSize,offset,partyRef]);
   const count=await client.query(
-    'SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource=$2 AND ($3::bigint IS NULL OR party_ref=$3::bigint)',
-    [sourceBinding,resource,partyRef]);
+    'SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND generation=$2 AND resource=$3 AND ($4::bigint IS NULL OR party_ref=$4::bigint)',
+    [sourceBinding,generation,resource,partyRef]);
   return {records:result.rows,total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
 }
 

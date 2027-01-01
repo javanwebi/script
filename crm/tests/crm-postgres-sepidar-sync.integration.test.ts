@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {database,closeDatabase} from '../../server/db/connection.ts';
+import {database,closeDatabase,transaction} from '../../server/db/connection.ts';
+import {configureSepidyarV1Sync,runSepidyarV1SyncCycle} from '../server/sepidyarV1SyncService.ts';
 import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarResourceSnapshotPage,readSepidarCustomerDossier,checkSepidarSalesEvidence} from '../server/sepidarDurableSync.ts';
 
 import {checkSepidarSale} from '../server/sepidarSalesGate.ts';
@@ -80,12 +81,17 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     assert.equal((await readSepidarOperationalPage(env,'prices')).status,'recent');
     assert.equal(await checkSepidarSalesEvidence(env,['P1'],['prices','stock']),'recent');
     assert.equal(await checkSepidarSalesEvidence(env,['unknown'],['prices']),'missing_mapping');
-    const eligibleDb={priceListItems:[{sku:'SKU1',accountingCode:'P1',isActive:true}]} as any;
-    assert.equal((await checkSepidarSale(eligibleDb,{items:[{sku:'SKU1'}],resources:['prices','stock']},env)).ok,true);
-    assert.equal((await checkSepidarSale(eligibleDb,{items:[{sku:'unmapped'}],resources:['prices']},env)).ok,false);
+    await database().query('UPDATE crm.sepidyar_v1_sync_config SET enabled=false WHERE id=1');
+    const eligibleDb={priceListItems:[{sku:'P1',accountingCode:'P1',isActive:true}]} as any;
+    const legacyStockCannotAuthorizeV1Sale=await checkSepidarSale(eligibleDb,{items:[{sku:'P1',quantity:1,unitPrice:100}],resources:['prices','stock']},env);
+    assert.equal(legacyStockCannotAuthorizeV1Sale.ok,false);
+    if(!legacyStockCannotAuthorizeV1Sale.ok)assert.equal(legacyStockCannotAuthorizeV1Sale.code,'SEPIDAR_V1_STOCK_NOT_CONFIGURED');
+    assert.equal((await checkSepidarSale(eligibleDb,{items:[{sku:'P1',quantity:1,unitPrice:0}],resources:['prices']},env)).ok,false);
     await database().query("UPDATE crm.sepidar_sync_snapshots SET read_at=now()-interval '121 seconds' WHERE resource='prices'");
     assert.equal(await checkSepidarSalesEvidence(env,['P1'],['prices']),'stale');
-    assert.equal((await checkSepidarSale(eligibleDb,{items:[{sku:'SKU1'}],resources:['prices']},env)).ok,false);
+    const staleLegacyStillCannotAuthorizeV1Sale=await checkSepidarSale(eligibleDb,{items:[{sku:'P1',quantity:1,unitPrice:100}],resources:['prices','stock']},env);
+    assert.equal(staleLegacyStillCannotAuthorizeV1Sale.ok,false);
+    if(!staleLegacyStillCannotAuthorizeV1Sale.ok)assert.equal(staleLegacyStillCannotAuthorizeV1Sale.code,'SEPIDAR_V1_STOCK_NOT_CONFIGURED');
     quantity=8;
     assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
     assert.equal((await snapshot()).rows[0].quantity,8);
@@ -142,13 +148,22 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     const linked=await readSepidarCustomerDossier(env,contactId,0,true,{actorId:'fixture-admin',confirmation:candidate.candidate!.confirmation});
     assert.equal(linked.status,'recent');
     assert.equal(linked.customer?.remainder,11);
-    assert.equal((await checkSepidarSale({priceListItems:[]} as any,{creditContactId:contactId,requireCredit:true},env)).ok,true);
+    const legacyOnlyCredit=await checkSepidarSale({priceListItems:[]} as any,{creditContactId:contactId,requireCredit:true},env);
+    assert.equal(legacyOnlyCredit.ok,false);
+    if(!legacyOnlyCredit.ok)assert.equal(legacyOnlyCredit.code,'SEPIDAR_CREDIT_V1_UNVERIFIED');
     const creditDb={priceListItems:[],contacts:[{id:contactId,currentDebt:0,paymentProfile:{creditLimit:50,creditUsed:0}}],creditReservations:[]} as any;
     const creditRequest={creditContactId:contactId,requireCredit:true,creditAmount:10,creditCurrency:'IRR'};
-    assert.equal((await checkSepidarSale(creditDb,creditRequest,env)).ok,false);
+    const v1Credit=await checkSepidarSale(creditDb,creditRequest,env);
+    assert.equal(v1Credit.ok,false);
+    if(!v1Credit.ok)assert.equal(v1Credit.code,'SEPIDAR_CREDIT_V1_UNVERIFIED');
     const verifiedCurrencyEnv={...env,CRM_SEPIDAR_CREDIT_CURRENCY:'IRR',CRM_CREDIT_PROFILE_CURRENCY:'IRR'};
-    assert.equal((await checkSepidarSale(creditDb,creditRequest,verifiedCurrencyEnv)).ok,true);
-    assert.equal((await checkSepidarSale(creditDb,{...creditRequest,creditAmount:12},verifiedCurrencyEnv)).ok,false);
+    const legacyCurrencyDoesNotOverrideV1=await checkSepidarSale(creditDb,creditRequest,verifiedCurrencyEnv);
+    assert.equal(legacyCurrencyDoesNotOverrideV1.ok,false);
+    if(!legacyCurrencyDoesNotOverrideV1.ok)assert.equal(legacyCurrencyDoesNotOverrideV1.code,'SEPIDAR_CREDIT_V1_UNVERIFIED');
+    const zeroGradePrice=await checkSepidarSale(creditDb,{items:[{sku:'P1',quantity:1,unitPrice:0}],resources:['prices']},env);
+    assert.equal(zeroGradePrice.ok,false);
+    if(!zeroGradePrice.ok)assert.equal(zeroGradePrice.code,'GRADE_PRICE_UNAVAILABLE');
+    assert.equal((await checkSepidarSale(creditDb,{items:[{sku:'P1',quantity:1,unitPrice:100}],resources:['prices']},env)).ok,true);
     assert.deepEqual(linked.quotations.sourceRecords.map(r=>r.documentNumber),[101]);
     assert.deepEqual(linked.invoices.sourceRecords.map(r=>r.documentNumber),[103]);
     credit=18;
@@ -245,7 +260,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         staff.roleIds=[role.id];staff.isActive=true;staff.dataScope='all';
         db.userSessions.push({id:'ci-sepidar-http-session',userId:staff.id,tokenHash:hashSessionToken(token),
           createdAt:now,lastActiveAt:now,expiresAt:new Date(Date.now()+300000).toISOString()});
-        db.priceListItems.unshift({id:'ci-sepidar-catalog',sku:'SKU1',accountingCode:'P1',title:'Fixture product',
+        db.priceListItems.unshift({id:'ci-sepidar-catalog',sku:'P1',accountingCode:'P1',title:'Fixture product',
           category:'Fixture',unit:'عدد',stockQuantity:20,basePrice:100,prices:{[grade.id]:100},isActive:true,updatedAt:now});
       }));
       const app=express();app.use(express.json());app.use(runtime.middleware);app.use(crmAuthorizationMiddleware);
@@ -258,12 +273,56 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         return {status:res.status,body:await res.json() as any};
       };
       const salePayload={contactId,paymentMethod:'cash',currency:'IRR',createOrderDirectly:true,
-        items:[{id:'ci-line-1',sku:'SKU1',title:'Fixture product',unit:'عدد',quantity:2,unitPrice:100}]};
+        items:[{id:'ci-line-1',sku:'P1',title:'Fixture product',unit:'عدد',quantity:2,unitPrice:100}]};
       await database().query("UPDATE crm.sepidar_sync_snapshots SET read_at=now()-interval '121 seconds' WHERE resource='prices'");
       const blocked=await api('POST','/api/crm/quick-sale',salePayload);
       assert.equal(blocked.status,409,JSON.stringify(blocked.body));
-      assert.equal(blocked.body.code,'SEPIDAR_SALES_DATA_REQUIRED');
+      assert.equal(blocked.body.code,'SEPIDAR_V1_STOCK_NOT_CONFIGURED');
       assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
+      const stillBlocked=await api('POST','/api/crm/quick-sale',salePayload);
+      assert.equal(stillBlocked.status,409,JSON.stringify(stillBlocked.body));
+      assert.equal(stillBlocked.body.code,'SEPIDAR_V1_STOCK_NOT_CONFIGURED',
+        'even a fresh V101 snapshot cannot authorize a V1 sale');
+
+      // Mock the canonical V1 source in this isolated CI database. Never use V101
+      // evidence or seed a fake production stock row to make this workflow pass.
+      const v1Env={...env,CRM_SEPIDYAR_V1_ENCRYPTION_KEY:Buffer.alloc(32,9).toString('base64')};
+      const v1Origin='https://v1-sync-ci.example.test';
+      const v1Config=await transaction(client=>configureSepidyarV1Sync(client,{
+        origin:v1Origin,username:'v1-quick-sale-ci',password:'v1-ci-only',
+        resources:['customers','products','warehouses','stockSummary','units','saleTypes','currencies','quotations','invoices']
+      },v1Env));
+      const v1Request:typeof fetch=async(input)=>{
+        const url=new URL(String(input));assert.equal(url.origin,v1Origin);
+        const payload=(data:unknown)=>Response.json({success:true,statusCode:200,data});
+        switch(url.pathname){
+          case '/api/auth/Authentication/Login': return payload({token:'ci.header.signature-with-sufficient-length'});
+          case '/api/v1/Party/Get': return payload({party:[]});
+          case '/api/v1/Item/Get': return payload({items:[{itemID:601,code:'P1',title:'Fixture product',unit:'عدد',unitRef:1,sellable:true,isActive:true}]});
+          case '/api/v1/Stock/Get': return payload({stocks:[{stockID:701,code:7,title:'Fixture warehouse',isActive:true}]});
+          case '/api/v1/ItemStockSummary/Get': return payload({itemstocksummary:[{itemStockSummaryID:801,stockRef:701,itemRef:601,tracingRef:0,unitRef:1,fiscalYearRef:1405,inputQuantity:20,outputQuantity:0,quantity:20,saleQuantity:0,saleWithReserveQuantity:0,feedFromClosingOperation:false,itemCode:'P1',itemTitle:'Fixture product',stockCode:'7',stockTitle:'Fixture warehouse',unitTitle:'عدد',fiscalYearTitle:'1405'}]});
+          case '/api/v1/Unit/Get': return payload({units:[{unitID:1,title:'عدد'}]});
+          case '/api/v1/SaleType/Get': return payload({saletype:[{saleTypeId:1,number:'1',title:'Cash'}]});
+          case '/api/v1/Currency/Get': return payload({currencys:[{currencyID:1,title:'IRR'}]});
+          case '/api/v1/Quotation/Get': return payload({quotations:[]});
+          case '/api/v1/Invoice/Get': return payload({invoices:[]});
+          default: throw new Error('Unexpected mocked V1 resource '+url.pathname);
+        }
+      };
+      const v1Sync=await runSepidyarV1SyncCycle(v1Env,v1Request);
+      assert.equal(v1Sync.claimed,true);
+      assert.deepEqual(v1Sync.resources.map(resource=>resource.state),v1Config.resources.map(()=> 'ok'));
+      const conflictingSku=await api('POST','/api/crm/quick-sale',{...salePayload,items:[
+        {...salePayload.items[0],id:'ci-sepidar-catalog',sku:'UNKNOWN-SKU'}
+      ]});
+      assert.equal(conflictingSku.status,409,JSON.stringify(conflictingSku.body));
+      assert.equal(conflictingSku.body.code,'PRICE_ITEM_NOT_FOUND');
+      const excess=await api('POST','/api/crm/quick-sale',{...salePayload,items:[
+        {...salePayload.items[0],quantity:11},
+        {...salePayload.items[0],id:'ci-line-2',quantity:10},
+      ]});
+      assert.equal(excess.status,409,JSON.stringify(excess.body));
+      assert.equal(excess.body.code,'SEPIDAR_INSUFFICIENT_SELLABLE_STOCK');
       const sale=await api('POST','/api/crm/quick-sale',salePayload);
       assert.equal(sale.status,201,JSON.stringify(sale.body));
       const order=sale.body.order;
@@ -280,7 +339,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(paid.status,200,JSON.stringify(paid.body));
       const noReservation=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',trackingCode:'CI-NO-RES'});
       assert.equal(noReservation.status,409,JSON.stringify(noReservation.body));assert.equal(noReservation.body.code,'SHIPMENT_RESERVATION_REQUIRED');
-      const supply=await api('POST','/api/crm/supply',{orderId:order.id,sku:'SKU1',requestedQty:2});
+      const supply=await api('POST','/api/crm/supply',{orderId:order.id,sku:'P1',requestedQty:2});
       assert.equal(supply.status,201,JSON.stringify(supply.body));
       const supplyPath='/api/crm/supply/'+supply.body.data.id;
       const available=await api('PATCH',supplyPath,{status:'available',availableQty:2});
@@ -291,8 +350,12 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(invoice.status,201,JSON.stringify(invoice.body));
       for(let index=1;index<=2;index++){
         const ship=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',
-          trackingCode:'CI-'+index,items:[{orderItemId:order.items[0].id,sku:'SKU1',quantity:1}]});
+          trackingCode:'CI-'+index,items:[{orderItemId:order.items[0].id,sku:'P1',quantity:1}]});
         assert.equal(ship.status,201,JSON.stringify(ship.body));
+        const invalidExit=await api('POST','/api/crm/warehouse/exit-checks',{
+          check_code:'CI-INVALID-EXIT-'+index,order_id:order.id,shipment_id:ship.body.data.id,items_passed:0,items_failed:0
+        });
+        assert.equal(invalidExit.status,400,JSON.stringify(invalidExit.body));
         const exitCheck=await api('POST','/api/crm/warehouse/exit-checks',{
           check_code:'CI-EXIT-'+index,order_id:order.id,shipment_id:ship.body.data.id,items_passed:1,items_failed:0
         });
@@ -311,15 +374,15 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(persisted?.status,'completed');
       assert.ok(persisted?.finalInvoiceId);
       const returnPayload={type:'partial_return',orderId:order.id,contactId,reasonCategory:'mismatch',reasonDetails:'CI fixture return',
-        items:[{sku:'SKU1',quantity:1,unitPrice:99999}],refundAmount:0};
-      const excessive=await api('POST','/api/crm/returns',{...returnPayload,items:[{sku:'SKU1',quantity:3}]});
+        items:[{sku:'P1',quantity:1,unitPrice:99999}],refundAmount:0};
+      const excessive=await api('POST','/api/crm/returns',{...returnPayload,items:[{sku:'P1',quantity:3}]});
       assert.equal(excessive.status,409,JSON.stringify(excessive.body));assert.equal(excessive.body.code,'RETURN_QUANTITY_EXCEEDED');
       const returnRes=await api('POST','/api/crm/returns',returnPayload);
       assert.equal(returnRes.status,201,JSON.stringify(returnRes.body));
       assert.equal(returnRes.body.data.quantityApplied,false);
       assert.equal(returnRes.body.data.items[0].unitPrice,100);
       assert.equal(await runtime.runWithSnapshot(()=>crmRepo.read().orders.find(o=>o.id===order.id)?.items[0].returnedQuantity),0);
-      const overlapping=await api('POST','/api/crm/returns',{...returnPayload,items:[{sku:'SKU1',quantity:2}]});
+      const overlapping=await api('POST','/api/crm/returns',{...returnPayload,items:[{sku:'P1',quantity:2}]});
       assert.equal(overlapping.status,409,JSON.stringify(overlapping.body));
       const returnPath='/api/crm/returns/'+returnRes.body.data.id;
       const noApproval=await api('PATCH',returnPath,{status:'completed',resolution:'accounting_credit_note'});

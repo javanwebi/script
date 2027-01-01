@@ -211,14 +211,12 @@ export function exportPriceListsToExcel(
       'عنوان کالا': it.title,
       'دسته‌بندی': it.category,
       'واحد': it.unit,
-      'موجودی انبار': it.stockQuantity,
-      'قیمت پایه': it.basePrice,
     };
     if (singlePriceList) {
-      base[`قیمت (${singlePriceList.name})`] = it.prices[singlePriceList.id] ?? it.basePrice;
+      base[`قیمت (${singlePriceList.name})`] = it.prices[singlePriceList.id] ?? '';
     } else {
       for (const pl of priceLists) {
-        base[`گرید ${pl.code} (${pl.name})`] = it.prices[pl.id] ?? it.basePrice;
+        base[`گرید ${pl.code} (${pl.name})`] = it.prices[pl.id] ?? '';
       }
     }
     return base;
