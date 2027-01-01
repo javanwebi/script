@@ -110,10 +110,15 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/crm/sepidar/proforma-queue/:id/ready', 'proformas', 'edit'),
   policy('POST', '/api/crm/sepidar/proforma-queue/:id/send', 'proformas', 'edit'),
   policy('GET', '/api/crm/sepidar/stock', 'supply', 'view'),
+  policy('GET', '/api/crm/inventory/reservable-orders', 'supply', 'view'),
   policy('GET', '/api/crm/inventory/reservations', 'supply', 'view'),
   policy('GET', '/api/crm/inventory/stock-summary', 'supply', 'view'),
-  policy('POST', '/api/crm/inventory/reservations', 'orders', 'create'),
-  policy('PATCH', '/api/crm/inventory/reservations/:id', 'orders', 'edit'),
+  policy('GET', '/api/crm/inventory/official-stock', 'supply', 'view'),
+  policy('GET', '/api/crm/inventory/official-commitments', 'supply', 'view'),
+  policy('POST', '/api/crm/inventory/official-commitments', 'supply', 'create'),
+  policy('PATCH', '/api/crm/inventory/official-commitments/:id/release', 'supply', 'edit'),
+  policy('POST', '/api/crm/inventory/reservations', 'supply', 'create'),
+  policy('PATCH', '/api/crm/inventory/reservations/:id', 'supply', 'edit'),
   // Warehouse fulfillment, receipts, locations, discrepancies and exit controls (declared per route in inventoryFulfillmentRoutes).
   policy('GET', '/api/crm/inventory/locations', 'supply', 'view'),
   policy('POST', '/api/crm/inventory/locations', 'supply', 'create'),
@@ -139,6 +144,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
   policy('POST', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
   policy('GET', '/api/crm/sepidyar-v1/sales-documents', 'contacts', 'view'),
+  policy('GET', '/api/crm/sepidyar-v1/catalog-mapping', 'price_lists', 'view'),
   policy('GET', '/api/crm/sepidyar-v1/status', 'integrations', 'view', { special: 'super-admin' }),
   policy('POST', '/api/crm/sepidyar-v1/configure', 'integrations', 'edit', { special: 'super-admin' }),
   policy('POST', '/api/crm/sepidyar-v1/sync', 'integrations', 'edit', { special: 'super-admin' }),
@@ -312,6 +318,7 @@ export const CRM_NON_STAFF_ENDPOINTS = [
   { method: 'GET', path: '/api/v1/portal/customer/:identifier', guard: 'website-api-key' },
   { method: 'GET', path: '/api/v1/portal/customer/:identifier/operations', guard: 'website-api-key' },
   { method: 'GET', path: '/api/v1/portal/customer/:identifier/sepidar-proformas', guard: 'website-api-key' },
+  { method: 'GET', path: '/api/v1/portal/customer/:identifier/sepidar-sales-documents', guard: 'website-api-key' },
   { method: 'POST', path: '/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', guard: 'website-api-key' },
   { method: 'POST', path: '/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', guard: 'website-api-key' },
   { method: 'GET', path: '/api/v1/portal/prices/:identifier', guard: 'website-api-key' },
@@ -495,14 +502,14 @@ function specialPermissionGranted(entry: Policy, req: Request, ctx: EffectiveSta
   if (!entry.special) return permissionGranted(ctx, entry.grants);
   if (entry.special === 'super-admin') return ctx.isSuperAdmin;
   if (entry.special === 'catalog-read') return permissionGranted(ctx, entry.grants);
-  if (entry.special === 'finance-data-read') return permissionGranted(ctx, entry.grants) && (ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials'));
-  if (entry.special === 'finance-payment-approval') return ctx.isSuperAdmin || ctx.commercialLimits.canApprovePayment || hasStaffPermission(ctx, 'finance', 'approve_payment') || hasStaffPermission(ctx, 'finance', 'approve');
+  if (entry.special === 'finance-data-read') return permissionGranted(ctx, entry.grants) && (ctx.isSuperAdmin || ctx.commercialLimits?.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials'));
+  if (entry.special === 'finance-payment-approval') return ctx.isSuperAdmin || ctx.commercialLimits?.canApprovePayment || hasStaffPermission(ctx, 'finance', 'approve_payment') || hasStaffPermission(ctx, 'finance', 'approve');
   if (entry.special === 'invoice-issue') return ctx.isSuperAdmin || ctx.commercialLimits.canIssueFinalInvoice || hasStaffPermission(ctx, 'invoices', 'issue_final_invoice');
   if (entry.special === 'approval-decision') {
     const approval = db.approvalRequests.find((row) => row.id === String(req.params?.id || ''));
     if (!approval) return false;
     const finance = ['credit_approval', 'payment_confirmation', 'final_invoice_request'].includes(approval.type);
-    if (finance) return ctx.isSuperAdmin || ctx.commercialLimits.canApprovePayment || ctx.commercialLimits.canApproveCredit ||
+    if (finance) return ctx.isSuperAdmin || ctx.commercialLimits?.canApprovePayment || ctx.commercialLimits.canApproveCredit ||
       hasStaffPermission(ctx, 'finance', 'approve') || hasStaffPermission(ctx, 'finance', 'approve_payment') || hasStaffPermission(ctx, 'finance', 'approve_credit');
     return ctx.isSuperAdmin || hasStaffPermission(ctx, 'proformas', 'approve') || hasStaffPermission(ctx, 'deals', 'approve');
   }
@@ -859,7 +866,7 @@ export function scopeCrmResponse(path: string, body: any, ctx: EffectiveStaffCon
     }
     if (!hasStaffPermission(ctx, 'inquiries', 'view') && !hasStaffPermission(ctx, 'contacts', 'view')) root.supportTickets = [];
     if (!hasStaffPermission(ctx, 'workspace', 'view')) for (const key of ['notifications', 'pinnedRecords']) root[key] = [];
-    const canViewFinance = ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials');
+    const canViewFinance = ctx.isSuperAdmin || ctx.commercialLimits?.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials');
     const canViewIntegrations = hasStaffPermission(ctx, 'integrations', 'view');
     const canViewStaff = hasStaffPermission(ctx, 'staff', 'view');
     const canViewSms = hasStaffPermission(ctx, 'sms', 'view');
@@ -873,13 +880,16 @@ export function scopeCrmResponse(path: string, body: any, ctx: EffectiveStaffCon
       root.smsGatewayConfig = undefined;
     }
     if (!canViewSettings) for (const key of ['systemSettings', 'settingsLists', 'customFieldDefinitions']) root[key] = undefined;
+    if (!canViewFinance && root.settingsLists && typeof root.settingsLists === 'object') {
+      delete (root.settingsLists as Record<string, unknown>).paymentSettings;
+    }
     if (!canViewAutomation) for (const key of ['automationRules', 'automationRuns']) root[key] = [];
   }
   if (path === '/api/crm/contacts/duplicates' && Array.isArray(scoped?.data)) {
     scoped.data = scoped.data.filter((group: any) => Array.isArray(group.contacts) && group.contacts.length > 1);
   }
   if (path === '/api/crm/goals' && scoped?.data && !(
-    ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials')
+    ctx.isSuperAdmin || ctx.commercialLimits?.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials')
   )) scoped.data.commissionRecords = [];
   const keys = RESPONSE_COLLECTIONS[path];
   if (keys && scoped && typeof scoped === 'object') {

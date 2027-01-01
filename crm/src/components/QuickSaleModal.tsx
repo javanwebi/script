@@ -76,8 +76,30 @@ export default function QuickSaleModal({
     [bootstrap.contacts, contactId]
   );
 
+  const selectedGrade=customerMode==='existing'
+    ? bootstrap.priceLists.find(list=>list.id===selectedContact?.priceListId&&list.isActive&&['A','B','C','D','E'].includes(String(list.code).toUpperCase()))
+    : bootstrap.priceLists.find(list=>list.isDefault&&list.isActive&&['A','B','C','D','E'].includes(String(list.code).toUpperCase()));
+  const activeCatalog=useMemo(()=>bootstrap.priceListItems.filter(item=>item.isActive),[bootstrap.priceListItems]);
+  const catalogBySku=useMemo(()=>{
+    const bySku=new Map<string,typeof activeCatalog>();
+    for(const item of activeCatalog){
+      const found=bySku.get(item.sku)||[];
+      found.push(item);bySku.set(item.sku,found);
+    }
+    return bySku;
+  },[activeCatalog]);
+  // Reprice every row on customer/grade/catalog changes, never keep a previous
+  // customer's price or an operator-entered value as current grade evidence.
+  const resolvedItems=useMemo(()=>items.map(row=>{
+    const matches=catalogBySku.get(row.sku.trim())||[];
+    const catalog=matches.length===1?matches[0]:undefined;
+    const rawPrice=catalog&&selectedGrade?catalog.prices?.[selectedGrade.id]:undefined;
+    const unitPrice=Number(rawPrice);
+    return {...row,title:catalog?.title||'',unit:catalog?.unit||'',unitPrice:Number.isFinite(unitPrice)&&unitPrice>0?unitPrice:0,priceSource:'price_list' as const};
+  }),[items,catalogBySku,selectedGrade]);
+
   const totals = useMemo(() => {
-    const subtotal = items.reduce(
+    const subtotal = resolvedItems.reduce(
       (sum, it) => sum + Math.max(0, Number(it.quantity) || 0) * Math.max(0, Number(it.unitPrice) || 0),
       0
     );
@@ -86,7 +108,7 @@ export default function QuickSaleModal({
     const taxAmount = taxEnabled ? Math.round((afterDiscount * (Number(taxPercent) || 0)) / 100) : 0;
     const payable = afterDiscount + taxAmount;
     return { subtotal, discountAmount, taxAmount, payable };
-  }, [items, discountPercent, taxEnabled, taxPercent]);
+  }, [resolvedItems, discountPercent, taxEnabled, taxPercent]);
 
   const legsSum = useMemo(
     () => legs.reduce((s, l) => s + (Number(l.amount) || 0), 0),
@@ -96,24 +118,8 @@ export default function QuickSaleModal({
   if (!isOpen) return null;
 
   const pickCatalogItem = (rowIdx: number, itemId: string) => {
-    const found = bootstrap.priceListItems.find((p) => p.id === itemId);
-    if (!found) return;
-    const plId = selectedContact?.priceListId || bootstrap.priceLists[0]?.id;
-    const unitPrice = (plId && found.prices?.[plId]) || found.basePrice || 0;
-    setItems((prev) =>
-      prev.map((row, idx) =>
-        idx === rowIdx
-          ? {
-              ...row,
-              sku: found.sku,
-              title: found.title,
-              unit: found.unit || 'عدد',
-              unitPrice,
-              priceSource: 'price_list',
-            }
-          : row
-      )
-    );
+    const found = activeCatalog.find(p => p.id === itemId);
+    setItems(prev=>prev.map((row,idx)=>idx===rowIdx?{...row,sku:found?.sku||''}:row));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -130,7 +136,15 @@ export default function QuickSaleModal({
       return;
     }
 
-    const validItems = items.filter((it) => it.title.trim());
+    if (!selectedGrade) {
+      setError('ابتدا گرید قیمت فعال A تا E مشتری را مشخص کنید.');
+      return;
+    }
+    const validItems = resolvedItems.filter(it=>it.sku.trim());
+    if (validItems.some(it=>!it.title||!it.unit)) {
+      setError('هر ردیف باید دقیقاً با یک کالای فعال کاتالوگ مطابقت داشته باشد.');
+      return;
+    }
     if (validItems.length === 0) {
       setError('حداقل یک قلم کالا وارد کنید.');
       return;
@@ -162,27 +176,28 @@ export default function QuickSaleModal({
       const payload = {
         channel,
         contactId: customerMode === 'existing' ? contactId : undefined,
-        customerName: customerMode === 'new' ? newCustomerName.trim() : selectedContact?.name,
-        companyName: customerMode === 'new' ? newCompanyName.trim() : selectedContact?.companyName,
-        phone: customerMode === 'new' ? newMobile.trim() : selectedContact?.mobile || selectedContact?.phone,
+        newCustomer: customerMode === 'new' ? {
+          name:newCustomerName.trim(),companyName:newCompanyName.trim(),mobile:newMobile.trim(),
+        } : undefined,
         currency,
         items: validItems.map((it) => ({
-          sku: it.sku.trim() || 'INP',
+          sku: it.sku.trim(),
           title: it.title.trim(),
           quantity: Number(it.quantity),
-          unit: it.unit || 'عدد',
+          unit: it.unit,
           unitPrice: Number(it.unitPrice),
           priceSource: it.priceSource,
         })),
+        discount:totals.discountAmount,
         discountPercent: Number(discountPercent) || 0,
         taxEnabled,
-        taxPercent: Number(taxPercent) || 10,
+        taxPercent: Number(taxPercent),
         paymentMethod: paymentMode === 'mixed' ? 'mixed' : singleMethod,
         paymentLegs:
           paymentMode === 'mixed'
             ? legs.filter((l) => Number(l.amount) > 0)
             : [{ method: singleMethod, amount: totals.payable }],
-        createOrder: createOrderImmediately,
+        createOrderDirectly: createOrderImmediately,
         notes: notes.trim() || undefined,
       };
       const res = await crmApi.createQuickSale(payload);
@@ -362,7 +377,7 @@ export default function QuickSaleModal({
           {/* Line Items */}
           <div className="border border-crm-g200 rounded-lg overflow-hidden">
             <div className="px-3 py-2 bg-crm-g50 border-b border-crm-g200 flex items-center justify-between">
-              <span className="font-bold text-crm-g800">اقلام فروش (قیمت‌گذاری لیست یا دستی)</span>
+              <span className="font-bold text-crm-g800">اقلام فروش (قیمت گرید مشتری)</span>
               <button
                 type="button"
                 onClick={() =>
@@ -386,18 +401,19 @@ export default function QuickSaleModal({
               </button>
             </div>
             <div className="p-3 space-y-2.5">
-              {items.map((row, idx) => (
+              {resolvedItems.map((row, idx) => (
                 <div
                   key={row.id}
                   className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center pb-2.5 border-b border-crm-g100 last:border-0 last:pb-0"
                 >
                   <select
                     onChange={(e) => pickCatalogItem(idx, e.target.value)}
-                    defaultValue=""
+                    value={catalogBySku.get(row.sku.trim())?.length===1?catalogBySku.get(row.sku.trim())![0].id:''}
+                    aria-label="انتخاب کالای مرجع"
                     className="md:col-span-3 px-2 py-1.5 border border-crm-g300 rounded bg-white text-[11px]"
                   >
                     <option value="">انتخاب از کاتالوگ...</option>
-                    {bootstrap.priceListItems.slice(0, 60).map((p) => (
+                    {activeCatalog.filter(p=>!row.sku.trim()||p.sku.toLowerCase().includes(row.sku.trim().toLowerCase())||p.title.toLowerCase().includes(row.sku.trim().toLowerCase())).slice(0, 60).map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.sku} — {p.title}
                       </option>
@@ -405,18 +421,15 @@ export default function QuickSaleModal({
                   </select>
                   <input
                     type="text"
-                    placeholder="عنوان کالا *"
+                    placeholder="عنوان کالای مرجع"
                     value={row.title}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, title: e.target.value } : r))
-                      )
-                    }
+                    readOnly
+                    aria-label="عنوان کالای مرجع"
                     className="md:col-span-3 px-2.5 py-1.5 border border-crm-g300 rounded"
                   />
                   <input
                     type="text"
-                    placeholder="کد کالا"
+                    placeholder="جستجو با کد کالا"
                     value={row.sku}
                     onChange={(e) =>
                       setItems((prev) =>
@@ -440,17 +453,10 @@ export default function QuickSaleModal({
                   <input
                     type="number"
                     min={0}
-                    placeholder="قیمت واحد"
-                    value={row.unitPrice}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((r, i) =>
-                          i === idx
-                            ? { ...r, unitPrice: Number(e.target.value), priceSource: 'manual' }
-                            : r
-                        )
-                      )
-                    }
+                    placeholder="قیمت گرید"
+                    value={row.unitPrice||''}
+                    readOnly
+                    aria-label="قیمت معتبر گرید مشتری"
                     className="md:col-span-2 px-2 py-1.5 border border-crm-g300 rounded tabular-nums"
                   />
                   <div className="md:col-span-1 flex items-center justify-end">

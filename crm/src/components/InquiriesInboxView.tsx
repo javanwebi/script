@@ -14,10 +14,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Copy,
 } from 'lucide-react';
-import { CrmBootstrapData } from '../types';
+import { CrmBootstrapData, type EffectiveAuthInfo } from '../types';
+import { canAct, canViewModule } from '../navigation';
 import { crmApi, getInitialInquiryPage } from '../services/crmApi';
 import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+import { documentInquiryMarker } from '../../shared/sepidarDocumentWorkspace';
 import { inquiryChannelGroup, type InquiryWorkspace } from '../../shared/inquiryChannels';
 
 interface InquiryDraftItem {
@@ -33,6 +36,7 @@ interface InquiryDraftItem {
 interface InquiriesInboxViewProps {
   workspace?: InquiryWorkspace;
   bootstrap: CrmBootstrapData;
+  session: { effective: EffectiveAuthInfo };
   onRefresh: () => Promise<void>;
   onNavigate: (moduleId: string) => void;
   onOpenProforma?: (proformaId: string) => void;
@@ -90,6 +94,7 @@ const ACTION_QUEUES = [
 export default function InquiriesInboxView({
   workspace = 'all',
   bootstrap,
+  session,
   onRefresh,
   onNavigate,
   onOpenProforma,
@@ -142,6 +147,11 @@ export default function InquiriesInboxView({
   const staffOptions = (bootstrap.staffUsers || []).filter((u) => u.isActive);
   const catalogItems = bootstrap.priceListItems || [];
   const filtered = pageData;
+  const canCreateInquiry = canAct(session.effective, 'inquiries', 'create');
+  const canEditInquiry = canAct(session.effective, 'inquiries', 'edit');
+  const canCreateProforma = canAct(session.effective, 'proformas', 'create');
+  const canEditProformas = canAct(session.effective, 'proformas', 'edit');
+  const canViewProformas = canViewModule(session.effective, 'proformas');
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), search.trim() ? 180 : 0);
@@ -181,11 +191,20 @@ export default function InquiriesInboxView({
     [bootstrap.contacts, contactId]
   );
 
+  const displayStructured=(value:any):string=>{
+    if(value===null||value===undefined||value==='')return '';
+    if(typeof value==='string'||typeof value==='number'||typeof value==='boolean')return String(value);
+    if(Array.isArray(value))return value.map(displayStructured).filter(Boolean).join(' · ');
+    if(typeof value==='object')return Object.entries(value).map(([key,item])=>{const rendered=displayStructured(item);return rendered?key+': '+rendered:'';}).filter(Boolean).join(' · ');
+    return '';
+  };
+
   const resolveCatalogPrice = (catItem: any, targetContact?: any) => {
-    const plId = targetContact?.priceListId || selectedContact?.priceListId || 'pl-enduser';
-    const gp = catItem?.gradePrices?.[plId];
-    if (typeof gp === 'number' && gp > 0) return gp;
-    return Number(catItem?.basePrice || 0);
+    const plId=targetContact?.priceListId||selectedContact?.priceListId;
+    const grade=plId?bootstrap.priceLists.find(list=>list.id===plId&&list.isActive):undefined;
+    const gp=grade?(catItem?.prices?.[grade.id]??catItem?.gradePrices?.[grade.id]):undefined;
+    const value=Number(gp);
+    return gp!==undefined&&gp!==null&&Number.isFinite(value)&&value>0?value:0;
   };
 
   const filteredCatalog = useMemo(() => {
@@ -298,6 +317,7 @@ export default function InquiriesInboxView({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canCreateInquiry) return;
     if (!customerName.trim()) {
       setNotice({ type: 'err', text: 'نام مشتری الزامی است.' });
       return;
@@ -352,6 +372,7 @@ export default function InquiriesInboxView({
   };
 
   const handleStatusChange = async (id: string, status: string) => {
+    if (!canEditInquiry) return;
     setBusyId(id);
     try {
       const result = await crmApi.updateInquiry(id, { status });
@@ -367,12 +388,13 @@ export default function InquiriesInboxView({
   };
 
   const handleAssign = async (id: string, expertName: string) => {
+    const row = pageData.find(record => record.id === id);
+    if (row?.sourceRecordType === 'website_proforma' ? !canEditProformas : !canEditInquiry) return;
     if (assignmentLocks.current.has(id)) return;
     assignmentLocks.current.add(id);
     setPendingAssignments(current => ({ ...current, [id]: expertName }));
     setNotice(null);
     try {
-      const row = pageData.find(record => record.id === id);
       const websiteProformaId = row?.sourceRecordType === 'website_proforma' ? row.sourceRecordId : null;
       const result = websiteProformaId
         ? await crmApi.updateProforma(String(websiteProformaId), { assignedExpert: expertName })
@@ -397,6 +419,7 @@ export default function InquiriesInboxView({
   };
 
   const handleConvert = async (id: string) => {
+    if (!canCreateProforma) return;
     setBusyId(id);
     setNotice(null);
     try {
@@ -426,7 +449,7 @@ export default function InquiriesInboxView({
             {workspace === 'website' ? 'ارجاع، بررسی و ادامه فرایند درخواست‌های ثبت‌شده در سایت' : workspace === 'direct' ? 'ثبت و پیگیری درخواست‌های حضوری، تلفنی و پیام‌رسان' : workspace === 'other' ? 'بررسی منابع دیگر بدون انتساب حدسی به فروش سایت یا فروش مستقیم' : 'بررسی درخواست‌ها بر اساس کانال و اقدام موردنیاز'}
           </p>
         </div>
-        {(workspace === 'all' || workspace === 'direct') && <button
+        {(workspace === 'all' || workspace === 'direct') && canCreateInquiry && <button
           type="button"
           onClick={() => setShowCreateModal(true)}
           className="crm-primary-action"
@@ -462,7 +485,7 @@ export default function InquiriesInboxView({
             {notice.text}
           </span>
           <div className="flex items-center gap-3">
-            {notice.type === 'ok' && (
+            {notice.type === 'ok' && canViewProformas && (
               <button
                 type="button"
                 onClick={() => onNavigate('proformas')}
@@ -551,6 +574,10 @@ export default function InquiriesInboxView({
                   label: inq.status,
                   cls: 'bg-crm-g100 text-crm-g700 border-crm-g200',
                 };
+                const marker = !inq.contactId ? null : inq.sourceRecordType === 'website_proforma'
+                  ? inq.sourceInquiryId ? documentInquiryMarker(inq.sourceInquiryId)
+                    : inq.sourceProformaHasContact ? documentInquiryMarker(inq.sourceRecordId, 'website_proforma') : null
+                  : documentInquiryMarker(inq.id);
                 const isOverdue =
                   !['converted', 'cancelled', 'expired', 'rejected', 'waiting_customer'].includes(inq.status) &&
                   inq.slaDeadlineAt &&
@@ -582,7 +609,7 @@ export default function InquiriesInboxView({
                         <div className="space-y-0.5">
                           {(inq.items || []).slice(0, 2).map((it: any, idx: number) => (
                             <div key={idx} className="text-crm-g700">
-                              {it.title} ({toPersianDigits(it.quantity)}{' '}
+                              {displayStructured(it.title)||'کالای بدون عنوان'} ({toPersianDigits(it.quantity)}{' '}
                               {it.unitPrice > 0
                                 ? `× ${formatPersianNumber(it.unitPrice)}`
                                 : 'بدون قیمت'}
@@ -598,7 +625,7 @@ export default function InquiriesInboxView({
                       )}
                       {inq.notes && (
                         <div className="text-[11px] text-crm-g500 mt-1 max-w-xs truncate">
-                          {inq.notes}
+                          {displayStructured(inq.notes)}
                         </div>
                       )}
                     </td>
@@ -608,7 +635,7 @@ export default function InquiriesInboxView({
                         <UserCheck className="w-3.5 h-3.5 text-crm-g400" />
                         <select
                           value={pendingAssignments[inq.id] ?? inq.assignedExpert ?? ''}
-                          disabled={busyId === inq.id || Object.hasOwn(pendingAssignments, inq.id)}
+                          disabled={busyId === inq.id || Object.hasOwn(pendingAssignments, inq.id) || (inq.sourceRecordType === 'website_proforma' ? !canEditProformas : !canEditInquiry)}
                           onChange={(e) => handleAssign(inq.id, e.target.value)}
                           className="min-w-0 max-w-full text-xs border border-crm-g200 rounded px-2 py-1 bg-white"
                         >
@@ -629,7 +656,7 @@ export default function InquiriesInboxView({
                       ) : (
                         <select
                           value={inq.status}
-                          disabled={busyId === inq.id || inq.status === 'converted'}
+                          disabled={busyId === inq.id || inq.status === 'converted' || !canEditInquiry}
                           onChange={(e) => handleStatusChange(inq.id, e.target.value)}
                           className={`max-w-full text-[11px] font-semibold border rounded px-2 py-1 ${st.cls}`}
                         >
@@ -648,11 +675,11 @@ export default function InquiriesInboxView({
                     <td className="block col-span-2 md:table-cell md:py-3 md:px-3 align-top">
                       <span className="md:hidden block text-crm-g500 mb-1">اقدام بعدی</span>
                       {inq.sourceRecordType === 'website_proforma' ? (
-                        <button type="button" onClick={() => onOpenProforma ? onOpenProforma(String(inq.sourceRecordId)) : onNavigate('proformas')}
+                        canViewProformas ? <button type="button" onClick={() => onOpenProforma ? onOpenProforma(String(inq.sourceRecordId)) : onNavigate('proformas')}
                           className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer">
                           <ArrowUpLeft className="w-3.5 h-3.5" />
                           <span>ادامه در پرونده پیش‌فاکتور</span>
-                        </button>
+                        </button> : <span className="text-[11px] text-crm-g500">مجوز مشاهده پیش‌فاکتور لازم است</span>
                       ) : inq.status !== 'converted' && inq.status !== 'cancelled' ? (
                         <button
                           type="button"
@@ -664,16 +691,20 @@ export default function InquiriesInboxView({
                           <span>تبدیل به پیش‌فاکتور</span>
                         </button>
                       ) : inq.proformaId ? (
-                        <button
+                        canViewProformas ? <button
                           type="button"
                           onClick={() => onOpenProforma ? onOpenProforma(String(inq.proformaId)) : onNavigate('proformas')}
                           className="px-2.5 py-1.5 bg-crm-g100 hover:bg-crm-g200 text-crm-g700 text-[11px] font-semibold rounded-lg cursor-pointer"
                         >
                           مشاهده پیش‌فاکتور
-                        </button>
+                        </button> : <span className="text-[11px] text-crm-g500">مجوز مشاهده پیش‌فاکتور لازم است</span>
                       ) : (
                         <span className="text-crm-g400">—</span>
                       )}
+                      {marker && <button type="button" className="crm-reference-copy" title="شناسه را در شرح پیش‌فاکتور رسمی سپیدار وارد کنید" onClick={async()=>{
+                        try { await navigator.clipboard.writeText(marker); setNotice({type:'ok',text:'شناسه کپی شد؛ آن را در شرح پیش‌فاکتور سپیدار درج کنید تا سند به همین درخواست متصل شود.'}); }
+                        catch { setNotice({type:'err',text:'کپی خودکار ممکن نیست. شناسه را دستی کپی کنید: '+marker}); }
+                      }}><Copy size={13}/> شناسه برای سپیدار</button>}
                     </td>
                   </tr>
                 );
@@ -694,7 +725,7 @@ export default function InquiriesInboxView({
       </footer>
 
       {/* Create Inquiry Modal */}
-      {showCreateModal && (
+      {showCreateModal && canCreateInquiry && (
         <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-2xl overflow-hidden shadow-xl my-6">
             <div className="px-5 py-3.5 bg-white border-b border-crm-line text-crm-ink-strong flex items-center justify-between">
@@ -827,12 +858,12 @@ export default function InquiriesInboxView({
                             onClick={() => handleAddCatalogItem(cat)}
                             className="px-2.5 py-1 bg-white hover:bg-crm-brand-soft border border-crm-g200 hover:border-crm-brand rounded-lg text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            <span className="font-bold text-crm-g800">{cat.title}</span>
+                            <span className="font-bold text-crm-g800">{displayStructured(cat.title)}</span>
                             {cat.sku && (
                               <span className="font-mono text-[10px] text-crm-g500">[{cat.sku}]</span>
                             )}
                             <span className="text-crm-brand-hover font-semibold">
-                              {formatPersianNumber(unitPrice)} تومان
+                              {unitPrice>0?formatPersianNumber(unitPrice)+' تومان':'نیازمند قیمت‌گذاری'}
                             </span>
                             {typeof cat.stockQuantity === 'number' && (
                               <span className="text-[10px] text-crm-g400">

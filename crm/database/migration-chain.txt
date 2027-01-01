@@ -28,3 +28,4 @@
 0022_crm_contact_archiving.sql
 0023_crm_contact_source_description.sql
 0024_crm_inventory_source_binding_defaults.sql
+0025_crm_official_stock_commitments.sql

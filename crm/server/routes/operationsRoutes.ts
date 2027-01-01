@@ -32,6 +32,7 @@ import {
   requireStaffAuth,
 } from '../auth.ts';
 import { normalizeDigits } from '../security.ts';
+import { isVerifiedWebsiteInquiryChannel } from '../../shared/inquiryChannels.ts';
 
 export function createOperationsRouter(): Router {
   const router = Router();
@@ -64,6 +65,9 @@ export function createOperationsRouter(): Router {
 
     if (!customerName && !contactId) {
       return res.status(400).json({ ok: false, error: 'انتخاب مشتری یا وارد کردن نام مشتری الزامی است.' });
+    }
+    if (isVerifiedWebsiteInquiryChannel(channel)) {
+      return res.status(403).json({ ok: false, code: 'WEBSITE_INQUIRY_SOURCE_PROTECTED', error: 'درخواست‌های سایت فقط از مسیر همگام‌سازی تأییدشده سایت وارد می‌شوند.' });
     }
 
     const db = crmRepo.read();
@@ -304,16 +308,6 @@ export function createOperationsRouter(): Router {
       return res.status(400).json({ ok: false, error: 'حداقل یک قلم کالا باید در فروش ثبت شود.' });
     }
 
-    // Never allow zero-price items to be sold as free
-    for (const item of items) {
-      if ((Number(item.unitPrice) || 0) <= 0 || (Number(item.quantity) || 0) <= 0) {
-        return res.status(400).json({
-          ok: false,
-          error: `کالای «${item.title || item.sku || 'بدون نام'}» فاقد قیمت یا تعداد معتبر است (فروش با قیمت صفر مجاز نیست).`,
-        });
-      }
-    }
-
     const db = crmRepo.read();
     if (!paymentMethod || !['cash', 'bank_transfer', 'credit', 'check', 'installment', 'agreed', 'mixed'].includes(paymentMethod)) {
       return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت را پیش از ثبت فروش سریع صریحاً انتخاب کنید.' });
@@ -332,8 +326,30 @@ export function createOperationsRouter(): Router {
         return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
       }
     }
+    const existingContact=contactId?db.contacts.find(contact=>contact.id===contactId&&!contact.isArchived):undefined;
+    if(contactId&&!existingContact)return res.status(404).json({ok:false,code:'CUSTOMER_NOT_FOUND',error:'پرونده مشتری معتبر پیدا نشد.'});
+    const defaultGrade=!existingContact&&newCustomer?.name?db.priceLists.find(list=>list.isDefault&&list.isActive):undefined;
+    const assignedPriceListId=existingContact?.priceListId||defaultGrade?.id;
+    const assignedGrade=assignedPriceListId?db.priceLists.find(list=>list.id===assignedPriceListId&&list.isActive):undefined;
+    if(!assignedGrade||!['A','B','C','D','E'].includes(String(assignedGrade.code).toUpperCase()))return res.status(409).json({ok:false,code:'CUSTOMER_PRICE_GRADE_REQUIRED',error:'مشتری باید گرید قیمت فعال و مشخص داشته باشد؛ گرید پیش‌فرض غیرفعال یا ناموجود پذیرفته نیست.'});
+    const pricedInputItems:any[]=[];
+    for(const item of items){
+      const sku=typeof item.sku==='string'?item.sku.trim():'';
+      const matches=sku?db.priceListItems.filter(candidate=>candidate.sku===sku&&candidate.isActive):[];
+      const catalogItem=matches.length===1?matches[0]:undefined;
+      if(!catalogItem)return res.status(409).json({ok:false,code:'PRICE_ITEM_NOT_FOUND',error:`کالای ${sku||'نامشخص'} در مرجع فعال CRM تطبیق یکتا ندارد.`});
+      const quantity=Number(item.quantity);
+      if(!Number.isFinite(quantity)||quantity<=0)return res.status(422).json({ok:false,code:'ORDER_ITEM_QUANTITY_INVALID',error:'تعداد هر قلم باید عدد مثبت و معتبر باشد.'});
+      const rawPrice=catalogItem.prices?.[assignedPriceListId!];
+      const unitPrice=Number(rawPrice);
+      if(rawPrice===undefined||rawPrice===null||!Number.isFinite(unitPrice)||unitPrice<=0){
+        return res.status(409).json({ok:false,code:'GRADE_PRICE_UNAVAILABLE',error:`قیمت گرید ${assignedGrade.code} برای کالای ${catalogItem.sku} موجود نیست؛ قیمت پایه یا گرید دیگر جایگزین نمی‌شود.`});
+      }
+      pricedInputItems.push({...item,id:catalogItem.id,sku:catalogItem.sku,title:catalogItem.title,unit:catalogItem.unit,quantity,unitPrice});
+    }
+    if(pricedInputItems.length!==items.length||!pricedInputItems.length)return res.status(409).json({ok:false,code:'ORDER_PRICE_INCOMPLETE',error:'همه اقلام باید در گرید اختصاصی مشتری قیمت معتبر داشته باشند.'});
     if(createOrderDirectly) {
-      const gate=await checkSepidarSale(db,{items,resources:['prices','stock'],creditContactId:contactId,
+      const gate=await checkSepidarSale(db,{items:pricedInputItems,resources:['prices','stock'],creditContactId:contactId,
         requireCredit:paymentMethod==='credit'||requestedLegs.some((leg:any)=>leg?.method==='credit')});
       if(!gate.ok)return res.status(409).json(gate);
     }
@@ -353,7 +369,7 @@ export function createOperationsRouter(): Router {
     }
 
     const calc = computeProformaFinancials({
-      items,
+      items:pricedInputItems,
       discount: Number(discount) || 0,
       taxEnabled: effTaxEnabled,
       taxPercent: effTaxPercent,
@@ -418,7 +434,7 @@ export function createOperationsRouter(): Router {
     crmRepo.update((d) => {
       let contact = contactId ? d.contacts.find((c) => c.id === contactId) : undefined;
       if (!contact && newCustomer && newCustomer.name) {
-        const defaultPl = d.priceLists.find((p) => p.isDefault) || d.priceLists[0];
+        const defaultPl = d.priceLists.find((p) => p.isDefault && p.isActive);
         contact = {
           id: `cnt-${crypto.randomUUID()}`,
           sourceSystem: 'crm',

@@ -1153,7 +1153,7 @@ export function createCrmModulesRouter(): Router {
   router.get('/api/crm/insights', requireStaffAuth, (req, res) => {
     const db = crmRepo.read();
     const ctx = req.staffAuth!;
-    const canViewFinance = ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials');
+    const canViewFinance = ctx.isSuperAdmin || ctx.commercialLimits?.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials');
     const scopedOrders = filterCrmRecordsByScope(db.orders, ctx, db);
     const scopedProformas = filterCrmRecordsByScope(db.proformas, ctx, db);
     const scopedPayments = filterCrmRecordsByScope(db.payments, ctx, db);

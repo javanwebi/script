@@ -30,7 +30,6 @@ import { toPersianDigits, formatCurrency, formatIRR } from '../utils/persian';
 import DealProductTable, {
   ProductTableRow,
   calculateRowFinalPrice,
-  PRODUCT_CATALOG_ITEMS,
 } from './DealProductTable';
 
 interface DealModalProps {
@@ -167,7 +166,7 @@ export default function DealModal({
   );
 
   const activePriceList = React.useMemo(
-    () => priceLists.find((p) => p.id === selectedPriceListId) || priceLists[0],
+    () => priceLists.find((p) => p.id === selectedPriceListId && p.isActive) || undefined,
     [priceLists, selectedPriceListId]
   );
 
@@ -189,7 +188,7 @@ export default function DealModal({
       setPostalCode(initialDeal.postalCode || '');
       setVisibility(initialDeal.visibilityPermission || 'responsible_only');
       setSelectedContactId(initialDeal.contactId);
-      setSelectedPriceListId(initialDeal.priceListId || priceLists[0]?.id || '');
+      setSelectedPriceListId(initialDeal.priceListId || '');
       setPaymentMethod(initialDeal.paymentMethod || '');
 
       const foundStageIdx = activeStages.findIndex((s) => s.id === initialDeal.stageId);
@@ -250,7 +249,7 @@ export default function DealModal({
       // Clean New Deal
       setSelectedBuyer(null);
       setSelectedContactId(undefined);
-      setSelectedPriceListId(priceLists[priceLists.length - 1]?.id || priceLists[0]?.id || '');
+      setSelectedPriceListId('');
       setPaymentMethod('');
       setTitle('معامله جدید');
       setIsTitleManual(false);
@@ -328,7 +327,8 @@ export default function DealModal({
         (it) => (row.sku && it.sku === row.sku) || it.title === row.title
       );
       if (!matched) return row;
-      const newUnitPrice = matched.prices?.[targetPriceListId] ?? matched.basePrice;
+      const rawPrice = matched.prices?.[targetPriceListId];
+      const newUnitPrice = rawPrice !== undefined && Number.isFinite(Number(rawPrice)) && Number(rawPrice) > 0 ? Number(rawPrice) : 0;
       const updated = { ...row, unitPrice: newUnitPrice };
       updated.finalPrice = calculateRowFinalPrice(updated);
       return updated;
@@ -354,9 +354,7 @@ export default function DealModal({
 
     // Auto-apply customer's Grade price list & default payment method
     const raw = contact.rawContact;
-    if (raw?.priceListId) {
-      setSelectedPriceListId(raw.priceListId);
-    }
+    setSelectedPriceListId(raw?.priceListId || '');
     // Customer selection is not a payment choice; require the user to explicitly select a method later.
     setPaymentMethod('');
 
@@ -376,6 +374,7 @@ export default function DealModal({
     };
     setSelectedBuyer(newBuyer);
     setSelectedContactId(undefined);
+    setSelectedPriceListId('');
     setBuyerMobile('');
     setBuyerEmail('');
     setBuyerPhone('');
@@ -394,6 +393,7 @@ export default function DealModal({
   const handleClearSelectedBuyer = () => {
     setSelectedBuyer(null);
     setSelectedContactId(undefined);
+    setSelectedPriceListId('');
     setCustomerSearchQuery('');
     setCompanyName('');
     setBuyerMobile('');
@@ -720,19 +720,18 @@ export default function DealModal({
 
               <select
                 value={selectedPriceListId}
-                onChange={(e) => setSelectedPriceListId(e.target.value)}
-                className="w-full bg-white border border-crm-g300 rounded-md p-2 text-xs font-semibold text-crm-g800 cursor-pointer focus:outline-none focus:border-crm-brand-hover"
+                disabled={Boolean(selectedContactId)}
+                onChange={(e) => {setSelectedPriceListId(e.target.value);if(e.target.value)recalculateRowsForPriceList(e.target.value);}}
+                className="w-full bg-white border border-crm-g300 rounded-md p-2 text-xs font-semibold text-crm-g800 cursor-pointer focus:outline-none focus:border-crm-brand-hover disabled:opacity-70"
               >
-                {priceLists.length > 0 ? (
-                  priceLists.map((pl) => (
-                    <option key={pl.id} value={pl.id}>
-                      گرید {pl.code} — {pl.name}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">قیمت پایه</option>
-                )}
+                <option value="">انتخاب گرید معتبر</option>
+                {priceLists.filter(pl=>pl.isActive).map((pl) => (
+                  <option key={pl.id} value={pl.id}>
+                    گرید {pl.code} — {pl.name}
+                  </option>
+                ))}
               </select>
+              {selectedContactId&&!activePriceList&&<p className="mt-1 text-[11px] font-semibold text-crm-danger">گرید فعال این مشتری در پرونده مشخص نیست؛ پیش از قیمت‌گذاری، پرونده مشتری را اصلاح کنید.</p>}
 
               <div>
                 <label className="block text-crm-g800 font-bold text-[11px] mb-1.5 flex items-center gap-1.5">

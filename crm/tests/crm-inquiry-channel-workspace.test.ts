@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inquiryChannelGroup, isInquiryChannelGroup, matchesInquiryChannelGroup, DIRECT_INQUIRY_CHANNELS } from '../shared/inquiryChannels.ts';
+import { inquiryChannelGroup, isInquiryChannelGroup, matchesInquiryChannelGroup, DIRECT_INQUIRY_CHANNELS, isVerifiedWebsiteInquiryChannel } from '../shared/inquiryChannels.ts';
 test('only the verified website channel enters the website workspace', () => {
   assert.equal(inquiryChannelGroup('website_sanatpish'), 'website');
   assert.equal(inquiryChannelGroup('website'), 'other');
@@ -17,4 +17,12 @@ test('partition is exhaustive, disjoint and validates filters', () => {
   assert.equal(isInquiryChannelGroup('all'), false);
   assert.equal(isInquiryChannelGroup(['website']), false);
   assert.equal(isInquiryChannelGroup('other'), true);
+});
+
+test('only the verified website intake adapter may create website-origin records', () => {
+  assert.equal(isVerifiedWebsiteInquiryChannel('website_sanatpish'), true);
+  assert.equal(isVerifiedWebsiteInquiryChannel('website'), false);
+  assert.equal(isVerifiedWebsiteInquiryChannel('phone'), false);
+  assert.equal(isVerifiedWebsiteInquiryChannel('forza'), false);
+  assert.equal(isVerifiedWebsiteInquiryChannel('accounting'), false);
 });

@@ -52,6 +52,33 @@ test('inventory reservations fail closed without PostgreSQL', async () => {
   assert.equal(create.status, 503);
 });
 
+test('all operational inventory and fulfillment endpoints fail closed without PostgreSQL', async () => {
+  for (const path of [
+    '/api/crm/inventory/locations',
+    '/api/crm/inventory/ledger',
+    '/api/crm/inventory/stock-summary',
+    '/api/crm/inventory/reservable-orders',
+    '/api/crm/inventory/receipts',
+    '/api/crm/inventory/discrepancies',
+    '/api/crm/fulfillment/tasks',
+    '/api/crm/warehouse/exit-checks',
+  ]) {
+    const response = await api(path);
+    assert.equal(response.status, 503, path);
+    assert.equal(response.body.code, 'INVENTORY_DATABASE_REQUIRED', path);
+  }
+  for (const [path, body] of [
+    ['/api/crm/inventory/ledger/adjust', { sku: 'S1', quantity_delta: 1 }],
+    ['/api/crm/inventory/receipts', { receipt_code: 'R1', warehouse_name: 'W1', items: [{ sku: 'S1', quantity: 1 }] }],
+    ['/api/crm/inventory/discrepancies', { discrepancy_code: 'D1', sku: 'S1', system_qty: 1, physical_qty: 2, reason_category: 'count' }],
+    ['/api/crm/fulfillment/tasks', { task_code: 'T1', order_id: 'O1' }],
+  ] as const) {
+    const response = await api(path, { method: 'POST', body: JSON.stringify(body) });
+    assert.equal(response.status, 503, path);
+    assert.equal(response.body.code, 'INVENTORY_DATABASE_REQUIRED', path);
+  }
+});
+
 test('unauthenticated inventory requests are rejected', async () => {
   const saved = token;
   token = '';

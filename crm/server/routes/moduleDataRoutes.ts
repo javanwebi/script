@@ -151,7 +151,7 @@ function compareValues(left: unknown, right: unknown): number {
 
 function canReadFinancials(req: Request): boolean {
   const ctx = req.staffAuth;
-  return Boolean(ctx && (ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials ||
+  return Boolean(ctx && (ctx.isSuperAdmin || ctx.commercialLimits?.canViewFinancials ||
     hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials')));
 }
 
@@ -220,6 +220,8 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
         id: `website:${record.id}`,
         sourceRecordId: record.id,
         sourceRecordType: 'website_proforma',
+        sourceInquiryId: linkedInquiry && linkedInquiry.contactId === (record.contactId || linkedInquiry.contactId) ? linkedInquiry.id : undefined,
+        sourceProformaHasContact: Boolean(record.contactId),
         code: externalInquiryId || `PF-${record.proformaSerial}`,
         title: `درخواست وب‌سایت ${externalInquiryId || record.proformaSerial}`,
         channel: 'website_sanatpish',

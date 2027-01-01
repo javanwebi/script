@@ -1,4 +1,5 @@
 import {readDocumentPartyMap} from './server/sepidarDocumentIdentity.ts';
+import {readOfficialQuotationStock} from './server/officialQuotationStock.ts';
 import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue } from './server/salesLifecycle.ts';
 import express, { Request, Response, NextFunction } from 'express';
 import {
@@ -68,6 +69,7 @@ import {
   EffectiveStaffContext,
   filterRecordsByDataScope,
   hasStaffPermission,
+  canEditFinanceSettings,
   requireStaffAuth,
   sanitizeStaffUserForClient,
 } from './server/auth.ts';
@@ -235,7 +237,7 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
   const canViewFinance =
     !ctx ||
     ctx.isSuperAdmin ||
-    ctx.commercialLimits.canViewFinancials ||
+    ctx.commercialLimits?.canViewFinancials ||
     hasStaffPermission(ctx, 'finance', 'view') ||
     hasStaffPermission(ctx, 'finance', 'view_financials');
   const canViewStaff = !ctx || ctx.isSuperAdmin || hasStaffPermission(ctx, 'staff', 'view');
@@ -247,6 +249,16 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
   const scopedInquiries = ctx ? filterRecordsByDataScope(ctx, db.inquiries, db) : db.inquiries;
   const scopedOrders = ctx ? filterRecordsByDataScope(ctx, db.orders, db) : db.orders;
   const scopedActivities = ctx ? filterRecordsByDataScope(ctx, db.activities, db) : db.activities;
+  const safeSettingsLists = {
+    ...db.settingsLists,
+    salesReps: Array.from(
+      new Set([
+        ...db.users.filter((u) => u.isActive).map((u) => u.fullName),
+        ...(db.settingsLists.salesReps || []),
+      ])
+    ),
+  };
+  if (!canViewFinance) delete (safeSettingsLists as Record<string, unknown>).paymentSettings;
 
   return {
     meta: db.meta,
@@ -271,15 +283,7 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
     finalInvoices: canViewFinance ? db.finalInvoices : [],
     customerEvents: db.customerEvents.slice(0, 300),
     apiAuditLogs: canViewIntegrations ? db.apiAuditLogs.slice(0, 100) : [],
-    settingsLists: {
-      ...db.settingsLists,
-      salesReps: Array.from(
-        new Set([
-          ...db.users.filter((u) => u.isActive).map((u) => u.fullName),
-          ...(db.settingsLists.salesReps || []),
-        ])
-      ),
-    },
+    settingsLists: safeSettingsLists,
     priceLists: db.priceLists,
     priceListItems: db.priceListItems,
     customerSpecialPrices: db.customerSpecialPrices,
@@ -477,10 +481,9 @@ async function dispatchWebsiteWebhook(event: string, payloadObj: Record<string, 
 // Helper: Build exact customer portal payload for sanatpish.com React frontend
 function buildCustomerPortalPayload(contact: ContactRecord) {
   const db = crmRepo.read();
-  const priceList =
-    db.priceLists.find((pl) => pl.id === contact.priceListId) ||
-    db.priceLists.find((pl) => pl.isDefault) ||
-    db.priceLists[0];
+  const priceList=contact.priceListId
+    ? db.priceLists.find(pl=>pl.id===contact.priceListId&&pl.isActive)
+    : undefined;
 
   const remainingCredit = Math.max(
     0,
@@ -490,15 +493,10 @@ function buildCustomerPortalPayload(contact: ContactRecord) {
   const items = db.priceListItems
     .filter((it) => it.isActive)
     .map((it) => {
-      const gradePrice =
-        (priceList && it.prices[priceList.id] !== undefined
-          ? it.prices[priceList.id]
-          : it.basePrice) || it.basePrice;
-      const cashPrice =
-        contact.paymentProfile.allowedMethods.includes('cash') &&
-        contact.paymentProfile.cashDiscountPercent > 0
-          ? Math.round(gradePrice * (1 - contact.paymentProfile.cashDiscountPercent / 100))
-          : gradePrice;
+      const rawGradePrice=priceList?it.prices?.[priceList.id]:undefined;
+      const gradePrice=rawGradePrice!==undefined&&rawGradePrice!==null&&Number.isFinite(Number(rawGradePrice))&&Number(rawGradePrice)>0?Number(rawGradePrice):null;
+      const cashPrice=gradePrice!==null&&contact.paymentProfile.allowedMethods.includes('cash')&&contact.paymentProfile.cashDiscountPercent>0
+        ?Math.round(gradePrice*(1-contact.paymentProfile.cashDiscountPercent/100)):gradePrice;
       return {
         id: it.id,
         sku: it.sku,
@@ -506,10 +504,11 @@ function buildCustomerPortalPayload(contact: ContactRecord) {
         title: it.title,
         category: it.category,
         unit: it.unit,
-        stockQuantity: it.stockQuantity,
-        basePrice: it.basePrice,
+        stockQuantity: null,
+        basePrice: null,
         customerPrice: gradePrice,
         cashPrice,
+        priceAvailable: gradePrice!==null,
         currency: priceList?.currency || 'IRR',
       };
     });
@@ -533,9 +532,9 @@ function buildCustomerPortalPayload(contact: ContactRecord) {
     },
     pricing: {
       priceListId: priceList?.id || null,
-      gradeCode: priceList?.code || contact.gradeCode,
-      priceListName: priceList?.name || 'لیست پایه',
-      currency: priceList?.currency || 'IRR',
+      gradeCode: priceList?.code || null,
+      priceListName: priceList?.name || 'گرید فعال ثبت نشده',
+      currency: priceList?.currency || null,
       lastSyncedAt: priceList?.lastSyncedAt || null,
     },
     paymentTerms: {
@@ -683,10 +682,11 @@ app.post('/api/crm/contacts', async (req, res) => {
   }
 
   const db = crmRepo.read();
-  const chosenPriceList =
-    db.priceLists.find((p) => p.id === body.priceListId || p.code === body.gradeCode) ||
-    db.priceLists.find((p) => p.isDefault) ||
-    db.priceLists[0];
+  const requestedGrade=String(body.priceListId||body.gradeCode||'').trim();
+  const chosenPriceList=requestedGrade
+    ?db.priceLists.find(p=>p.isActive&&(p.id===requestedGrade||p.code.toUpperCase()===requestedGrade.toUpperCase()))
+    :db.priceLists.find(p=>p.isActive&&p.isDefault);
+  if(!chosenPriceList)return res.status(409).json({ok:false,code:'CUSTOMER_PRICE_GRADE_REQUIRED',error:'گرید قیمت فعال و مشخص برای مشتری انتخاب نشده است.'});
 
   const mobileClean = normalizeDigits(body.mobile || '');
   const now = new Date().toISOString();
@@ -1266,8 +1266,9 @@ app.get('/api/crm/price-lists', (_req, res) => {
   res.json({ ok: true, priceLists: db.priceLists, items: db.priceListItems });
 });
 
-app.post('/api/crm/price-lists', (req, res) => {
-  const { code, name, description, discountPercentFromBase = 0, currency = 'IRR' } = req.body || {};
+app.post('/api/crm/price-lists', (_req, res) => {
+  return res.status(409).json({ok:false,code:'PRICE_GRADE_SET_FIXED',error:'مجموعه گریدهای A تا E ثابت است؛ ایجاد گرید جدید یا محاسبه قیمت از قیمت پایه مجاز نیست.'});
+  const { code, name, description, discountPercentFromBase = 0, currency = 'IRR' } = _req.body || {};
   if (!code || !name) {
     return res.status(400).json({ ok: false, error: 'کد گرید و عنوان لیست قیمت الزامی است.' });
   }
@@ -1305,6 +1306,9 @@ app.post('/api/crm/price-lists', (req, res) => {
 app.patch('/api/crm/price-lists/:id', (req, res) => {
   const { id } = req.params;
   const patch = req.body || {};
+  if(patch.recalculateItemsFromBase||patch.discountPercentFromBase!==undefined||patch.code!==undefined||patch.isActive!==undefined){
+    return res.status(409).json({ok:false,code:'PRICE_GRADE_DERIVATION_DISABLED',error:'محاسبه یا بازنویسی گرید از قیمت پایه غیرفعال است.'});
+  }
   const db = crmRepo.read();
   const idx = db.priceLists.findIndex((p) => p.id === id);
   if (idx === -1) return res.status(404).json({ ok: false, error: 'لیست قیمت یافت نشد.' });
@@ -1334,8 +1338,9 @@ app.patch('/api/crm/price-lists/:id', (req, res) => {
   res.json({ ok: true, data: updated });
 });
 
-app.post('/api/crm/price-lists/items', async (req, res) => {
-  const body = req.body || {};
+app.post('/api/crm/price-lists/items', async (_req, res) => {
+  return res.status(409).json({ok:false,code:'SEPIDAR_V1_CATALOG_READ_ONLY',error:'کاتالوگ کالا فقط از مرجع سپیدار V1 خوانده می‌شود؛ افزودن کالای محلی ممنوع است.'});
+  const body = _req.body || {};
   if (!body.title || !body.sku) {
     return res.status(400).json({ ok: false, error: 'کد کالا (SKU) و عنوان کالا الزامی است.' });
   }
@@ -1382,34 +1387,56 @@ app.post('/api/crm/price-lists/items', async (req, res) => {
 app.patch('/api/crm/price-lists/items/:id', async (req, res) => {
   const { id } = req.params;
   const patch = req.body || {};
+  if(Object.keys(patch).some(key=>key!=='prices')||!patch.prices||typeof patch.prices!=='object'||Array.isArray(patch.prices)){
+    return res.status(409).json({ok:false,code:'SEPIDAR_V1_PRODUCT_FIELDS_READ_ONLY',error:'اطلاعات مرجع کالا و موجودی فقط‌خواندنی است؛ فقط قیمت گرید داخلی CRM قابل اصلاح است.'});
+  }
   const db = crmRepo.read();
   const idx = db.priceListItems.findIndex((i) => i.id === id);
   if (idx === -1) return res.status(404).json({ ok: false, error: 'کالا یافت نشد.' });
-
+  const allowedPriceListIds=new Set(db.priceLists.filter(list=>list.isActive&&['A','B','C','D','E'].includes(list.code)).map(list=>list.id));
+  const nextPrices:Record<string,number>={};
+  for(const [key,value] of Object.entries(patch.prices)){
+    const numeric=Number(value);
+    if(!allowedPriceListIds.has(key)||!Number.isFinite(numeric)||numeric<0){
+      return res.status(422).json({ok:false,code:'GRADE_PRICE_INVALID',error:'قیمت باید عدد معتبر و غیرمنفی در یکی از گریدهای فعال A تا E باشد.'});
+    }
+    nextPrices[key]=numeric;
+  }
   const prev = db.priceListItems[idx];
+  let sourceCheck:{ok:boolean;code:string}={ok:false,code:'SEPIDAR_CATALOG_SYNC_REQUIRED'};
+  try{
+    sourceCheck=await transaction(async client=>{
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const config=await client.query('SELECT source_binding,generation FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled IS TRUE');
+      if(!config.rows.length)return {ok:false,code:'SEPIDAR_CATALOG_SYNC_REQUIRED'};
+      const binding=String(config.rows[0].source_binding),generation=Number(config.rows[0].generation);
+      const [mapping,state,total]=await Promise.all([
+        client.query('SELECT count(*)::int AS matches,bool_and(is_active AND sellable) AS sellable FROM crm.sepidyar_v1_products WHERE source_binding=$1 AND generation=$2 AND code=$3',[binding,generation,prev.sku]),
+        client.query("SELECT state,last_success_at,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource='products' AND generation=$2",[binding,generation]),
+        client.query('SELECT count(*)::int AS total FROM crm.sepidyar_v1_products WHERE source_binding=$1 AND generation=$2',[binding,generation])
+      ]);
+      const sourceState=state.rows[0],last=sourceState?.last_success_at?Date.parse(String(sourceState.last_success_at)):NaN;
+      const fresh=sourceState?.state==='ok'&&Number.isFinite(last)&&last<=Date.now()&&Date.now()-last<=10*60*1000&&Number(sourceState.last_row_count)===Number(total.rows[0]?.total||0);
+      if(!fresh)return {ok:false,code:'SEPIDAR_CATALOG_SYNC_REQUIRED'};
+      if(Number(mapping.rows[0]?.matches||0)!==1||mapping.rows[0]?.sellable!==true)return {ok:false,code:'SEPIDAR_PRODUCT_SKU_NOT_UNIQUE'};
+      return {ok:true,code:'OK'};
+    });
+  }catch{
+    return res.status(503).json({ok:false,code:'SEPIDAR_CATALOG_SOURCE_UNAVAILABLE',error:'مرجع زنده سپیدار برای اعتبارسنجی کد کالا در دسترس نیست؛ قیمت تغییر نکرد.'});
+  }
+  if(!sourceCheck.ok)return res.status(409).json({ok:false,code:sourceCheck.code,error:sourceCheck.code==='SEPIDAR_CATALOG_SYNC_REQUIRED'?'همگام‌سازی کالاهای سپیدار تازه و کامل نیست؛ تغییر قیمت متوقف شد.':'کد کالا در مرجع فعال سپیدار تطبیق یکتا و قابل فروش ندارد؛ تغییر قیمت متوقف شد.'});
   const updated: PriceListItemRecord = {
     ...prev,
-    ...patch,
-    id: prev.id,
-    prices: patch.prices ? { ...prev.prices, ...patch.prices } : prev.prices,
+    prices: { ...prev.prices, ...nextPrices },
     updatedAt: new Date().toISOString(),
   };
-
-  crmRepo.update((d) => {
-    d.priceListItems[idx] = updated;
-  });
-
-  await dispatchWebsiteWebhook('price_list.updated', {
-    action: 'item_updated',
-    sku: updated.sku,
-    prices: updated.prices,
-    stockQuantity: updated.stockQuantity,
-  });
-
+  crmRepo.update((d) => { d.priceListItems[idx] = updated; });
+  await dispatchWebsiteWebhook('price_list.updated', { action:'grade_prices_updated',sku:updated.sku,prices:updated.prices });
   res.json({ ok: true, data: updated });
 });
 
 app.delete('/api/crm/price-lists/items/:id', (req, res) => {
+  return res.status(409).json({ok:false,code:'SEPIDAR_V1_CATALOG_READ_ONLY',error:'حذف کالای مرجع سپیدار از CRM مجاز نیست.'});
   crmRepo.update((d) => {
     d.priceListItems = d.priceListItems.filter((i) => i.id !== req.params.id);
   });
@@ -1418,6 +1445,7 @@ app.delete('/api/crm/price-lists/items/:id', (req, res) => {
 
 // REAL EXCEL IMPORT FOR PRICE LISTS (supports single target grade OR multi-grade columns A-E)
 app.post('/api/crm/import/price-list', async (req, res) => {
+  return res.status(410).json({ok:false,code:'SEPIDAR_V1_IMPORT_DISABLED',error:'ورود مجدد کالا و قیمت از فایل غیرفعال است؛ کاتالوگ فقط‌خواندنی از سپیدار V1 خوانده می‌شود.'});
   const {
     targetPriceListId,
     rows,
@@ -2143,6 +2171,122 @@ app.get('/api/v1/portal/customer/:identifier/operations', requireWebsiteApiKey, 
   }
 });
 
+// Read-only official Sepidyar invoices and returns for the verified customer portal identity.
+app.get('/api/v1/portal/customer/:identifier/sepidar-sales-documents', requireWebsiteApiKey, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  const pageRaw = Number(req.query.page || 1);
+  const sizeRaw = Number(req.query.pageSize || 50);
+  const page = Number.isSafeInteger(pageRaw) && pageRaw > 0 ? Math.min(pageRaw, 100000) : 1;
+  const pageSize = Number.isSafeInteger(sizeRaw) && sizeRaw > 0 ? Math.min(sizeRaw, 100) : 50;
+  const matches = crmRepo.read().contacts.filter(contact =>
+    contact.portalAccount?.enabled === true &&
+    contact.portalAccount?.status === 'active' &&
+    contact.portalAccount?.portalUserId === customerKey
+  );
+  if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
+  if (!matches.length || matches[0].isArchived) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  const contactId = matches[0].id;
+  try {
+    const data = await transaction(async client => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const config = await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+      if (!config.rows.length) return { customerKey, status: 'not_configured', records: [], total: 0, page, pageSize, hasMore: false };
+      const binding = String(config.rows[0].source_binding);
+      const identity = await readDocumentPartyMap(client, binding, [contactId]);
+      const partyRef = [...identity.keys()][0];
+      if (identity.size !== 1 || identity.get(partyRef) !== contactId) {
+        const claims = await client.query(
+          'SELECT 1 FROM crm.sepidar_customer_links WHERE source_binding=$1 AND contact_id=$2 LIMIT 1',
+          [binding, contactId]
+        );
+        const sourceContact = matches[0].sourceSystem === 'sepidyar_v1';
+        return { customerKey, status: claims.rows.length || sourceContact ? 'identity_unverified' : 'not_linked', records: [], total: 0, page, pageSize, hasMore: false };
+      }
+      const resources = ['invoices', 'returnedInvoices'];
+      const count = await client.query(`
+        SELECT count(*)::int AS total
+          FROM crm.sepidyar_v1_sales_documents d
+         WHERE d.source_binding=$1 AND d.customer_party_ref::text=$2
+           AND d.resource=ANY($3::text[]) AND d.removed_from_source_at IS NULL
+      `, [binding, partyRef, resources]);
+      const docs = await client.query(`
+        SELECT d.resource,d.external_id,d.document_number,d.document_date,d.customer_name,
+               d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,d.closed,
+               currency.title AS currency_title
+          FROM crm.sepidyar_v1_sales_documents d
+          LEFT JOIN crm.sepidyar_v1_reference_records currency
+            ON currency.source_binding=d.source_binding AND currency.resource='currencies'
+           AND currency.external_id=d.currency_ref
+         WHERE d.source_binding=$1 AND d.customer_party_ref::text=$2
+           AND d.resource=ANY($3::text[]) AND d.removed_from_source_at IS NULL
+         ORDER BY d.document_date DESC NULLS LAST,d.external_id DESC
+         LIMIT $4 OFFSET $5
+      `, [binding, partyRef, resources, pageSize, (page - 1) * pageSize]);
+      const resourceKeys = docs.rows.map((row: any) => String(row.resource));
+      const documentIds = docs.rows.map((row: any) => String(row.external_id));
+      const items = docs.rows.length ? await client.query(`
+        WITH page_docs AS (
+          SELECT unnest($3::text[]) AS resource, unnest($4::bigint[]) AS external_id
+        )
+        SELECT i.resource,i.document_external_id,i.external_id,i.item_code,i.item_title,i.quantity,
+               i.unit_title,i.fee,i.net_price
+          FROM crm.sepidyar_v1_sales_document_items i
+          JOIN crm.sepidyar_v1_sales_documents d
+            ON d.source_binding=i.source_binding AND d.resource=i.resource
+           AND d.external_id=i.document_external_id
+          JOIN page_docs p ON p.resource=i.resource AND p.external_id=i.document_external_id
+         WHERE i.source_binding=$1 AND d.customer_party_ref::text=$2
+           AND d.removed_from_source_at IS NULL
+         ORDER BY i.resource,i.document_external_id,i.external_id
+      `, [binding, partyRef, resourceKeys, documentIds]) : { rows: [] as any[] };
+      const grouped = new Map<string, any[]>();
+      for (const item of items.rows) {
+        const key = String(item.resource) + ':' + String(item.document_external_id);
+        const group = grouped.get(key) || [];
+        group.push({
+          id: String(item.external_id),
+          code: String(item.item_code || '').slice(0, 80),
+          title: String(item.item_title || item.item_code || 'کالای سپیدار').slice(0, 240),
+          quantity: Number(item.quantity || 0),
+          unit: String(item.unit_title || 'عدد').slice(0, 40),
+          unitPrice: item.fee === null ? null : Number(item.fee),
+          amount: item.net_price === null ? null : Number(item.net_price),
+        });
+        grouped.set(key, group);
+      }
+      const records = docs.rows.map((row: any) => {
+        const resource = String(row.resource);
+        const key = resource + ':' + String(row.external_id);
+        return {
+          id: `sepidyar-v1:${binding}:${resource}:${row.external_id}`,
+          externalDocumentId: String(row.external_id),
+          resource,
+          resourceLabel: resource === 'invoices' ? 'فاکتور رسمی' : 'فاکتور برگشتی',
+          documentNumber: String(row.document_number || row.external_id).slice(0, 120),
+          documentDate: String(row.document_date || ''),
+          customerName: String(row.customer_name || '').slice(0, 240),
+          baseAmount: row.price === null ? null : Number(row.price),
+          amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
+          discount: row.discount === null ? null : Number(row.discount),
+          addition: row.addition === null ? null : Number(row.addition),
+          tax: row.tax === null ? null : Number(row.tax),
+          duty: row.duty === null ? null : Number(row.duty),
+          currencyTitle: row.currency_title ? String(row.currency_title).slice(0, 80) : null,
+          closed: row.closed === true,
+          items: grouped.get(key) || [],
+        };
+      });
+      const total = Number(count.rows[0]?.total || 0);
+      return { customerKey, status: 'ok', records, total, page, pageSize, hasMore: page * pageSize < total };
+    });
+    return res.json({ ok: true, data });
+  } catch {
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_DOCUMENTS_UNAVAILABLE' });
+  }
+});
+
 // Read-only Sepidyar quotations explicitly published by sales to this verified portal identity.
 app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteApiKey, async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -2328,6 +2472,20 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
       const identity=await readDocumentPartyMap(client,binding,[contactId]);
       const partyRef=[...identity.keys()][0];
       if(identity.size!==1)return {error:'NOT_FOUND_OR_NOT_SENT' as const};
+      if(action==='approve'){
+        const owned=await client.query(`
+          SELECT q.status FROM crm.sepidyar_v1_proforma_delivery q
+          JOIN crm.sepidyar_v1_sales_documents d ON d.source_binding=q.source_binding AND d.resource='quotations' AND d.external_id=q.external_document_id
+          WHERE q.source_binding=$1 AND q.external_document_id=$2 AND q.contact_id=$3
+            AND q.source_fingerprint IS DISTINCT FROM 'missing_from_source'
+            AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$4
+          FOR UPDATE OF q
+        `,[binding,externalId,contactId,partyRef]);
+        if(owned.rows[0]?.status==='approved')return {error:null as null,status:'approved',deduplicated:true};
+        if(!['sent','viewed'].includes(owned.rows[0]?.status))return {error:'NOT_FOUND_OR_NOT_SENT' as const};
+        const stock=(await readOfficialQuotationStock(client,binding)).get(externalId);
+        if(stock?.status!=='reserved'||!stock.expiresAt||Date.parse(stock.expiresAt)<=Date.now())return {error:'STOCK_BLOCKED' as const};
+      }
       const updated = await client.query(`
         UPDATE crm.sepidyar_v1_proforma_delivery
         SET status=$4,customer_action=$4,customer_action_at=now(),customer_note=$5,updated_at=now()
@@ -2359,6 +2517,7 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
       return { error: null as null, status: nextStatus, deduplicated: false };
     });
     if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
+    if (result.error === 'STOCK_BLOCKED') return res.status(409).json({ok:false,code:'SEPIDAR_PROFORMA_STOCK_BLOCKED',error:'اعتبار یا موجودی پیش‌فاکتور تأیید نشده است؛ لطفاً با فروش تماس بگیرید.'});
     if (result.error === 'NOT_FOUND_OR_NOT_SENT') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND_OR_NOT_PUBLISHED' });
     return res.json({ ok: true, data: result });
   } catch {
@@ -2369,20 +2528,36 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
 app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) => {
   const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
   const db = crmRepo.read();
-  const contact = db.contacts.find(
-    (c) =>
-      c.id === rawId ||
-      (c.mobile && normalizeDigits(c.mobile) === rawId) ||
-      (c.customerCode && c.customerCode.toLowerCase() === rawId.toLowerCase())
-  );
-
+  // Resolve by stable CRM ID first, then unique customer code, then mobile.
+  // Never use Array.find across mixed identifiers: duplicate phone numbers must fail closed.
+  const byId = db.contacts.filter(c => c.id === rawId);
+  const byCode = db.contacts.filter(c => c.customerCode && c.customerCode.toLowerCase() === rawId.toLowerCase());
+  const byMobile = db.contacts.filter(c => c.mobile && normalizeDigits(c.mobile) === rawId);
+  const matches = byId.length ? byId : byCode.length ? byCode : byMobile;
+  if (matches.length > 1) {
+    return res.status(409).json({ ok: false, code: 'CUSTOMER_IDENTITY_AMBIGUOUS', error: 'شناسه مشتری یکتا نیست؛ دسترسی پنل تا رفع تداخل مسدود شد.' });
+  }
+  const contact = matches[0];
   if (!contact) {
     return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
+  }
+  const portalUserId = contact.portalAccount?.portalUserId;
+  if (!contact.portalAccount?.enabled || contact.portalAccount.status !== 'active' || !isPortalCustomerKey(portalUserId)) {
+    return res.status(404).json({ ok: false, code: 'CUSTOMER_PORTAL_NOT_ACTIVE', error: 'Customer portal access is not active.' });
+  }
+  const portalIdentityMatches = db.contacts.filter(item =>
+    item.portalAccount?.enabled === true &&
+    item.portalAccount.status === 'active' &&
+    item.portalAccount.portalUserId === portalUserId
+  );
+  if (portalIdentityMatches.length !== 1 || portalIdentityMatches[0]?.id !== contact.id) {
+    return res.status(409).json({ ok: false, code: 'CUSTOMER_PORTAL_IDENTITY_AMBIGUOUS' });
   }
 
   const payload = buildCustomerPortalPayload(contact);
   const customerShipments = db.shipments
     .filter((shipment) => shipment.contactId === contact.id)
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime())
     .map((shipment) => ({
       id: shipment.id,
       code: shipment.code,
@@ -2401,6 +2576,7 @@ app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) 
     }));
   const customerOrders = db.orders
     .filter((order) => order.contactId === contact.id)
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime())
     .map((order) => {
       const relatedShipments = customerShipments.filter((shipment) => shipment.orderId === order.id);
       const latestShipment = relatedShipments[0];
@@ -2500,23 +2676,26 @@ app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, async (req, res
     });
   }
 
-  const sourceGate=await checkSepidarSale(db,{
-    items:Array.isArray(items)?items.map((it:any)=>({sku:db.priceListItems.find(p=>p.sku===it.sku||p.id===it.id)?.sku})):[],
-    resources:['prices','stock'],creditContactId:contact.id,requireCredit:paymentMethod==='credit'});
-  if(!sourceGate.ok)return res.status(409).json(sourceGate);
-
-  // Price items strictly from the customer's assigned Grade on the server (never trust client prices!)
+  // Use only the exact active grade assigned to this customer. Never fall back to
+  // basePrice, another grade, or a zero-valued placeholder.
+  const assignedGrade=contact.priceListId?db.priceLists.find(list=>list.id===contact.priceListId&&list.isActive):undefined;
+  if(!assignedGrade)return res.status(409).json({ok:false,code:'CUSTOMER_PRICE_GRADE_REQUIRED',error:'برای این مشتری گرید قیمت فعال و مشخصی در پرونده ثبت نشده است.'});
+  const requestedItems=Array.isArray(items)?items:[];
+  if(!requestedItems.length)return res.status(400).json({ok:false,code:'ORDER_ITEMS_REQUIRED',error:'حداقل یک قلم کالای معتبر الزامی است.'});
   let totalAmount = 0;
   const pricedItems: any[] = [];
-  for (const orderItem of items) {
-    const catalogItem = db.priceListItems.find((it) => it.sku === orderItem.sku || it.id === orderItem.id);
-    if (!catalogItem) continue;
-    const qty = Math.max(1, Number(orderItem.quantity) || 1);
-    const unitPrice =
-      contact.priceListId && catalogItem.prices[contact.priceListId] !== undefined
-        ? catalogItem.prices[contact.priceListId]
-        : catalogItem.basePrice;
+  for (const orderItem of requestedItems) {
+    const catalogItem = db.priceListItems.find((it) => (it.sku === orderItem.sku || it.id === orderItem.id) && it.isActive);
+    if (!catalogItem) return res.status(409).json({ok:false,code:'PRICE_ITEM_NOT_FOUND',error:'کالای انتخاب‌شده در مرجع فعال CRM پیدا نشد.'});
+    const qty=Number(orderItem.quantity);
+    if(!Number.isFinite(qty)||qty<=0)return res.status(422).json({ok:false,code:'ORDER_ITEM_QUANTITY_INVALID',error:'تعداد هر قلم باید عدد مثبت و معتبر باشد.'});
+    const rawPrice=catalogItem.prices?.[contact.priceListId!];
+    const unitPrice=Number(rawPrice);
+    if(rawPrice===undefined||rawPrice===null||!Number.isFinite(unitPrice)||unitPrice<=0){
+      return res.status(409).json({ok:false,code:'GRADE_PRICE_UNAVAILABLE',error:`قیمت معتبر گرید ${assignedGrade.code} برای کالای ${catalogItem.sku} ثبت نشده است؛ استفاده از قیمت پایه یا گرید دیگر ممنوع است.`});
+    }
     const lineTotal = unitPrice * qty;
+    if(!Number.isFinite(lineTotal)||lineTotal<=0)return res.status(422).json({ok:false,code:'ORDER_ITEM_TOTAL_INVALID'});
     totalAmount += lineTotal;
     pricedItems.push({
       id: catalogItem.id,
@@ -2531,6 +2710,13 @@ app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, async (req, res
       finalPrice: Math.round(lineTotal * 1.1),
     });
   }
+  if(pricedItems.length!==requestedItems.length||!Number.isFinite(totalAmount)||totalAmount<=0){
+    return res.status(409).json({ok:false,code:'ORDER_PRICE_INCOMPLETE',error:'تمام اقلام باید قیمت معتبر در گرید اختصاصی مشتری داشته باشند.'});
+  }
+  const sourceGate=await checkSepidarSale(db,{
+    items:pricedItems.map((item:any)=>({sku:item.code,quantity:item.quantity,unitPrice:item.price})),
+    resources:['stock'],creditContactId:contact.id,requireCredit:paymentMethod==='credit'});
+  if(!sourceGate.ok)return res.status(409).json(sourceGate);
 
   const totalWithTax = Math.round(totalAmount * 1.1);
 
@@ -2968,6 +3154,13 @@ app.post('/api/crm/sanatpish/sync', async (_req, res) => {
 
 app.put('/api/crm/settings/lists', (req, res) => {
   const patch = req.body || {};
+  if (!hasStaffPermission(req.staffAuth, 'settings', 'edit')) {
+    return res.status(403).json({ ok: false, code: 'SETTINGS_EDIT_PERMISSION_REQUIRED', error: 'برای تغییر تنظیمات عمومی، مجوز ویرایش تنظیمات لازم است.' });
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'paymentSettings') &&
+      !canEditFinanceSettings(req.staffAuth)) {
+    return res.status(403).json({ ok: false, code: 'FINANCE_SETTINGS_PERMISSION_REQUIRED', error: 'برای تغییر حساب‌های بانکی و سیاست پرداخت، مجوز ویرایش مالی لازم است.' });
+  }
   let updated: any = null;
   crmRepo.update((d) => {
     d.settingsLists = {
@@ -3237,106 +3430,9 @@ app.delete('/api/crm/proformas/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// Send Proforma (NO STAMP) to Customer Panel on sanatpish.com
-app.post('/api/crm/proformas/:id/send', async (req, res) => {
-  const { id } = req.params;
-  const db = crmRepo.read();
-  const proforma = db.proformas.find((p) => p.id === id);
-  if (!proforma) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
-
-  if (!['inquiry_new','proforma_draft','draft'].includes(proforma.status) || db.orders.some(o=>o.proformaId===proforma.id&&o.status!=='cancelled')) return res.status(409).json({ok:false,code:'PROFORMA_SEND_STATE_INVALID',error:'فقط پیش‌نویس بدون سفارش قابل ارسال است؛ برای اصلاح سند ارسال‌شده نسخه جدید بسازید.'});
-  if (!['IRR','TOMAN'].includes(proforma.currency)) return res.status(409).json({ok:false,code:'PROFORMA_CURRENCY_UNKNOWN',error:'واحد پول پیش‌فاکتور مشخص نیست.'});
-  if (proforma.source==='website_sanatpish'&&!proforma.externalInquiryId&&!proforma.externalId) return res.status(409).json({ok:false,code:'WEBSITE_INQUIRY_LINK_REQUIRED',error:'شناسه درخواست سایت ثبت نشده است.'});
-  const quotedContent=JSON.stringify([proforma.items,proforma.currency,proforma.payableAmount,proforma.contactId,proforma.notes,proforma.externalInquiryId]);
-  if (proforma.items.length === 0) {
-    return res.status(400).json({ ok: false, error: 'حداقل یک ردیف کالا برای ارسال پیش‌فاکتور لازم است.' });
-  }
-  const hasUnpriced = proforma.items.some((it) => it.unitPrice <= 0);
-  if (hasUnpriced) {
-    return res.status(400).json({
-      ok: false,
-      error: 'لطفاً قیمت واحد تمام ردیف‌های کالا را پیش از ارسال به پنل مشتری وارد کنید.',
-    });
-  }
-
-  const sourceGate=await checkSepidarSale(db,{items:proforma.items,resources:['prices']});
-  if(!sourceGate.ok)return res.status(409).json(sourceGate);
-
-  let siteSubmission: { hadConflict: boolean; remoteData: any; submittedRevision: number } | null = null;
-  if (proforma.source==='website_sanatpish' && (proforma.externalInquiryId || proforma.externalId)) {
-    try {
-      siteSubmission = await submitInquiryResponse(id);
-    } catch (err: any) {
-      return res.status(502).json({
-        ok: false,
-        error: `ارسال پاسخ قیمت به API سایت sanatpish.com ناموفق بود: ${err?.message || 'خطای ارتباط با سایت'}`,
-      });
-    }
-  }
-
-  const remoteExpiryValue = siteSubmission?.remoteData?.inquiry?.priceValidityDate || siteSubmission?.remoteData?.quote?.validUntil;
-  const remoteExpiryMs = typeof remoteExpiryValue === 'string' ? Date.parse(remoteExpiryValue) : NaN;
-  const remoteAnsweredAt = siteSubmission?.remoteData?.inquiry?.answeredAt;
-  const answeredAtMs = typeof remoteAnsweredAt === 'string' ? Date.parse(remoteAnsweredAt) : NaN;
-  const serverIssueTime = Date.now();
-  const exactValidityDeadline = Number.isFinite(remoteExpiryMs)
-    ? new Date(remoteExpiryMs).toISOString()
-    : Number.isFinite(answeredAtMs)
-      ? new Date(answeredAtMs + 24 * 60 * 60 * 1000).toISOString()
-      : new Date(serverIssueTime + 24 * 60 * 60 * 1000).toISOString();
-
-  let updated: ProformaRecord | null = null;
-  await crmRepo.update((d) => {
-    const idx = d.proformas.findIndex((p) => p.id === id);
-    if (idx < 0) return;
-    const current=d.proformas[idx];
-    if(!['inquiry_new','proforma_draft','draft'].includes(current.status)||d.orders.some(o=>o.proformaId===id&&o.status!=='cancelled')||JSON.stringify([current.items,current.currency,current.payableAmount,current.contactId,current.notes,current.externalInquiryId])!==quotedContent)return;
-    d.proformas[idx].status = 'proforma_sent';
-    d.proformas[idx].priceValidityDate = exactValidityDeadline;
-    d.proformas[idx].validUntilJalali = formatJalaliDate(new Date(exactValidityDeadline));
-    d.proformas[idx].validityDays = 1;
-    d.proformas[idx].sentAt = formatPersianDateTime();
-    d.proformas[idx].updatedAt = new Date().toISOString();
-    d.proformas[idx].timeline.unshift({
-      id: `tl-${Date.now()}`,
-      action: siteSubmission
-        ? `ارسال قیمت پیش‌فاکتور بدون مهر به استعلام سایت (Rev #${siteSubmission.submittedRevision})`
-        : 'ارسال پیش‌فاکتور بدون مهر به پنل مشتری',
-      actor: d.proformas[idx].assignedExpert || 'تیم فروش CRM',
-      timestamp: formatPersianDateTime(),
-      details: `مبلغ قابل پرداخت: ${d.proformas[idx].payableAmount.toLocaleString('en-US')} ${d.proformas[idx].currency}${siteSubmission?.hadConflict ? ' (با رفع خودکار 409)' : ''} — منتظر تایید مشتری`,
-    });
-    if (d.proformas[idx].contactId) {
-      appendCustomerEventInDb(d, {
-        contactId: d.proformas[idx].contactId!,
-        externalCustomerId: d.proformas[idx].externalCustomerId,
-        eventType: 'proforma',
-        title: `ارسال پیش‌فاکتور #${d.proformas[idx].proformaSerial} بدون مهر برای مشتری`,
-        details: `مبلغ قابل پرداخت: ${d.proformas[idx].payableAmount.toLocaleString('en-US')} ${d.proformas[idx].currency}`,
-        actor: d.proformas[idx].assignedExpert || 'تیم فروش CRM',
-        sourceSystem: siteSubmission ? 'sanatpish' : 'crm',
-        relatedProformaId: d.proformas[idx].id,
-      });
-    }
-    updated = d.proformas[idx];
-  });
-
-  if (!updated) return res.status(409).json({ ok:false,code:'PROFORMA_CHANGED_DURING_SEND',error:'سند همزمان تغییر کرده است؛ پیش از ارسال مجدد وضعیت پاسخ ثبت‌شده سایت را بررسی کنید.' });
-
-  upsertLinkedDealForProforma(updated, 'pricing', 'Pending');
-  const websitePayload = buildWebsiteProformaPayload(updated);
-  const webhookLog = await dispatchWebsiteWebhook('proforma.sent', websitePayload);
-
-  res.json({
-    ok: true,
-    data: crmRepo.read().proformas.find((p) => p.id === id),
-    siteSubmission,
-    websitePayload,
-    webhookLog,
-  });
-});
-
-// Customer Approval / Rejection / Revision handler
+// Legacy decisions for previously sent CRM proformas. New drafts cannot be
+// published by the legacy send endpoint; official Sepidar customer actions
+// are handled by the separately authorized source-document queue.
 function handleCustomerProformaAction(
   proformaLookupId: string,
   action: 'approve' | 'reject' | 'revise',
@@ -3344,12 +3440,14 @@ function handleCustomerProformaAction(
   sourceSystem: 'crm' | 'webhook' = 'crm'
 ) {
   const db = crmRepo.read();
-  const proforma = db.proformas.find(
-    (p) =>
-      p.id === proformaLookupId ||
-      p.externalInquiryId === proformaLookupId ||
-      p.externalId === proformaLookupId
-  );
+  // Prefer the exact record ID; legacy external lookup must also be unique.
+  const exact = db.proformas.find(p => p.id === proformaLookupId);
+  const matches = exact ? [exact] : db.proformas.filter(p =>
+    p.externalInquiryId === proformaLookupId || p.externalId === proformaLookupId);
+  if (matches.length > 1) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_LOOKUP_AMBIGUOUS', error: 'شناسه به چند پیش‌فاکتور مربوط است؛ شناسه دقیق سند را وارد کنید.' } };
+  }
+  const proforma = matches[0];
   if (!proforma) {
     return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
   }
@@ -3494,6 +3592,16 @@ function handleCustomerProformaAction(
     },
   };
 }
+
+// Send Proforma (NO STAMP) to Customer Panel on sanatpish.com
+// CRM drafts are not official accounting documents. Only imported Sepidar quotations may be published.
+app.post('/api/crm/proformas/:id/send', async (_req, res) => {
+  return res.status(409).json({
+    ok:false,
+    code:'OFFICIAL_SEPIDAR_QUEUE_REQUIRED',
+    error:'ارسال پیش‌فاکتور به مشتری فقط از صف اسناد رسمی سپیدار مجاز است. ابتدا پیش‌فاکتور را در سپیدار صادر کنید؛ پس از همگام‌سازی و کنترل مالکیت، مبلغ و موجودی، آن را از صف رسمی ارسال کنید.'
+  });
+});
 
 app.post('/api/crm/proformas/:id/customer-action', (req, res) => {
   const { action = 'approve', note } = req.body || {};

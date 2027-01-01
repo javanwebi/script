@@ -5,7 +5,8 @@ import {
   Target,
   ArrowRight
 } from 'lucide-react';
-import { Deal, Pipeline, Stage } from '../types';
+import { Deal, Pipeline, Stage, EffectiveAuthInfo } from '../types';
+import { canViewModule } from '../navigation';
 import IndicatorDashboardView from './IndicatorDashboardView';
 import AnalyticsReportsView from './AnalyticsReportsView';
 import GoalsView from './GoalsView';
@@ -17,6 +18,8 @@ interface AnalyticsViewProps {
   pipelines: Pipeline[];
   stages: Stage[];
   initialSubTab?: AnalyticsSubTab;
+  effectiveAuth?: EffectiveAuthInfo;
+  onNavigate?: (route:string)=>void;
   salesGoals?: any[];
   commissionRules?: any[];
   commissionRecords?: any[];
@@ -32,6 +35,7 @@ export default function AnalyticsView({
   pipelines,
   stages,
   initialSubTab = 'dashboard',
+  effectiveAuth,onNavigate,
   salesGoals = [],
   commissionRules = [],
   commissionRecords = [],
@@ -41,7 +45,9 @@ export default function AnalyticsView({
   onBackToDeals,
   onOpenDeal,
 }: AnalyticsViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<AnalyticsSubTab>(initialSubTab);
+  const [localSubTab,setActiveSubTab] = useState<AnalyticsSubTab>(initialSubTab);
+  const activeSubTab=onNavigate?initialSubTab:localSubTab;
+  const selectTab=(tab:AnalyticsSubTab)=>onNavigate?onNavigate('analytics-'+tab):setActiveSubTab(tab);
 
   useEffect(() => {
     if (initialSubTab) {
@@ -51,67 +57,12 @@ export default function AnalyticsView({
 
   return (
     <div className="flex-1 flex flex-col bg-[#F6F6F7] text-right font-sans select-none" dir="rtl">
-      {/* Sub-navigation bar for تحلیل (3 زیرمجموعه: نشانگر، گزارشات، هدف‌گذاری) */}
-      <div className="bg-white border-b border-crm-g200 px-4 sm:px-6 py-2 flex items-center justify-between sticky top-0 z-20 shadow-2xs">
-        <div className="flex items-center gap-1 sm:gap-2">
-          {/* 1. نشانگر */}
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('dashboard')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeSubTab === 'dashboard'
-                ? 'bg-crm-brand-soft text-[#E56B1E] border border-crm-brand-line/80 shadow-2xs'
-                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
-            }`}
-          >
-            <Activity className="w-4 h-4 text-[#E56B1E]" />
-            <span>نشانگر</span>
-          </button>
-
-          {/* 2. گزارشات */}
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('reports')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeSubTab === 'reports'
-                ? 'bg-crm-brand-soft text-[#E56B1E] border border-crm-brand-line/80 shadow-2xs'
-                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
-            }`}
-          >
-            <BarChart2 className="w-4 h-4 text-[#E56B1E]" />
-            <span>گزارشات</span>
-          </button>
-
-          {/* 3. هدف‌گذاری */}
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('goals')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeSubTab === 'goals'
-                ? 'bg-crm-brand-soft text-[#E56B1E] border border-crm-brand-line/80 shadow-2xs'
-                : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'
-            }`}
-          >
-            <Target className="w-4 h-4 text-[#E56B1E]" />
-            <span>اهداف و پورسانت</span>
-          </button>
-        </div>
-
-        {onBackToDeals && (
-          <button
-            type="button"
-            onClick={onBackToDeals}
-            className="text-xs text-crm-g500 hover:text-crm-g800 flex items-center gap-1 transition-colors"
-          >
-            <span>بازگشت به کاریز</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
-
+      <nav className="crm-tabs px-4" aria-label="بخش‌های تحلیل">
+        {([{id:'dashboard',label:'شاخص‌های عملکرد',module:'reports',icon:Activity},{id:'reports',label:'گزارش فروش',module:'reports',icon:BarChart2},{id:'goals',label:'اهداف و پورسانت',module:'goals',icon:Target}] as const).filter(t=>canViewModule(effectiveAuth,t.module)).map(t=><button key={t.id} type="button" aria-current={activeSubTab===t.id?'page':undefined} onClick={()=>selectTab(t.id)}><t.icon className="w-4 h-4"/>{t.label}</button>)}
+      </nav>
       {/* Main Sub-view Content */}
       <div className="flex-1">
-        {activeSubTab === 'dashboard' && (
+        {activeSubTab === 'dashboard' && canViewModule(effectiveAuth,'reports') && (
           <IndicatorDashboardView
             deals={deals}
             pipelines={pipelines}
@@ -122,7 +73,7 @@ export default function AnalyticsView({
           />
         )}
 
-        {activeSubTab === 'reports' && (
+        {activeSubTab === 'reports' && canViewModule(effectiveAuth,'reports') && (
           <AnalyticsReportsView
             deals={deals}
             pipelines={pipelines}
@@ -134,7 +85,7 @@ export default function AnalyticsView({
           />
         )}
 
-        {activeSubTab === 'goals' && (
+        {activeSubTab === 'goals' && canViewModule(effectiveAuth,'goals') && (
           <GoalsView
             deals={deals}
             salesGoals={salesGoals}

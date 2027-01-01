@@ -1,32 +1,19 @@
-import SepidarOperationalPanel from './SepidarOperationalPanel';
-import SepidarProductsPanel from './SepidarProductsPanel';
 import SepidyarV1OperationalDataPanel, { SepidyarV1OperationalDataDisclosure } from './SepidyarV1OperationalDataPanel';
-import { useState, useMemo, useRef, ChangeEvent, FormEvent } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
-  FileSpreadsheet,
-  Upload,
   Download,
-  Plus,
   Search,
-  RefreshCw,
   Check,
   X,
-  Trash2,
   Edit3,
   Layers,
   ArrowLeftRight,
-  CheckCircle2,
-  AlertCircle,
   Loader2,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { ContactItem, PriceList, PriceListItem } from '../types';
 import { crmApi } from '../services/crmApi';
 import {
-  downloadSamplePriceListTemplate,
   exportPriceListsToExcel,
-  parseExcelOrCsvFile,
-  ParsedExcelWorkbook,
 } from '../utils/excel';
 import { formatIRR, toPersianDigits } from '../utils/persian';
 
@@ -50,59 +37,38 @@ export default function PriceListsView({
   const [selectedListId, setSelectedListId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState<{
-    basePrice: number;
-    stockQuantity: number;
-    prices: Record<string, number>;
-  } | null>(null);
+  const [editDraft, setEditDraft] = useState<{ prices: Record<string, number> } | null>(null);
   const [isSavingItem, setIsSavingItem] = useState(false);
+  const [catalogMapping,setCatalogMapping]=useState<{status:string;syncEnabled:boolean;referenceProducts:number;sourceRowCount:number|null;snapshotRowCount?:number|null;priceListItems:number;skuMatches:Record<string,number>;sourceSkuMatches:Record<string,number>;uniquelyMapped:number;unmapped:number;ambiguous:number;readAt:string|null;lastSuccessAt:string|null;officialPrices:string}|null>(null);
+  const [catalogMappingError,setCatalogMappingError]=useState('');
+  const activePriceLists=useMemo(()=>priceLists.filter(list=>['A','B','C','D','E'].includes(list.code)),[priceLists]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    crmApi.sepidyarV1CatalogMapping(controller.signal).then(result=>{
+      if(!controller.signal.aborted)setCatalogMapping(result.data);
+    }).catch(error=>{
+      if(!controller.signal.aborted)setCatalogMappingError(error?.message||'وضعیت تطبیق کاتالوگ دریافت نشد.');
+    });
+    return()=>controller.abort();
+  },[]);
 
-  // Add Product Modal
-  const [isAddProductOpen, setIsAddProductOpen] = useState(false);
-  const [newSku, setNewSku] = useState('');
-  const [newAccCode, setNewAccCode] = useState('');
-  const [newTitle, setNewTitle] = useState('');
-  const [newCategory, setNewCategory] = useState('حوله و منسوجات یکبار مصرف');
-  const [newUnit, setNewUnit] = useState('بسته');
-  const [newStock, setNewStock] = useState('100');
-  const [newBasePrice, setNewBasePrice] = useState('');
-
-  // Add Price List Modal
-  const [isAddListOpen, setIsAddListOpen] = useState(false);
-  const [newListCode, setNewListCode] = useState('');
-  const [newListName, setNewListName] = useState('');
-  const [newListDesc, setNewListDesc] = useState('');
-  const [newListDiscount, setNewListDiscount] = useState('10');
-
-  // Real Excel Import Modal
-  const [isExcelModalOpen, setIsExcelModalOpen] = useState(false);
-  const [excelMode, setExcelMode] = useState<'single_list' | 'multi_grade'>('multi_grade');
-  const [excelTargetListId, setExcelTargetListId] = useState<string>(
-    priceLists[0]?.id || 'pl-grade-a'
-  );
-  const [parsedWorkbook, setParsedWorkbook] = useState<ParsedExcelWorkbook | null>(null);
-  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
-  const [columnMap, setColumnMap] = useState<Record<string, string>>({});
-  const [isImportingExcel, setIsImportingExcel] = useState(false);
-  const [isSyncingAcc, setIsSyncingAcc] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedPriceList = useMemo(
-    () => priceLists.find((p) => p.id === selectedListId) || null,
-    [priceLists, selectedListId]
+    () => activePriceLists.find((p) => p.id === selectedListId) || null,
+    [activePriceLists, selectedListId]
   );
 
   // Count assigned customers per price list
   const customerCountByList = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const pl of priceLists) map[pl.id] = 0;
+    for (const pl of activePriceLists) map[pl.id] = 0;
     for (const c of contacts) {
       if (c.priceListId && map[c.priceListId] !== undefined) {
         map[c.priceListId]++;
       }
     }
     return map;
-  }, [priceLists, contacts]);
+  }, [activePriceLists, contacts]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -116,28 +82,28 @@ export default function PriceListsView({
     );
   }, [items, searchQuery]);
 
+  const isCatalogPriceEditable=(item:PriceListItem)=>catalogMapping?.status==='fresh'&&catalogMapping?.skuMatches?.[item.sku]===1;
+
   const startEditingItem = (item: PriceListItem) => {
+    if(!isCatalogPriceEditable(item)){onShowToast('ویرایش گرید فقط برای کالایی مجاز است که با کد یکتای سپیدار تطبیق شده باشد.','error');return;}
     setEditingItemId(item.id);
-    setEditDraft({
-      basePrice: item.basePrice,
-      stockQuantity: item.stockQuantity,
-      prices: { ...item.prices },
-    });
+    const allowedIds=new Set(activePriceLists.map(list=>list.id));
+    setEditDraft({ prices: Object.fromEntries(Object.entries(item.prices).filter(([id])=>allowedIds.has(id))) });
   };
 
   const handleSaveItemEdit = async (itemId: string) => {
     if (!editDraft) return;
+    const item=items.find(row=>row.id===itemId);
+    if(!item||!isCatalogPriceEditable(item)){onShowToast('تطبیق یکتای کد کالا با سپیدار تأیید نیست؛ ذخیره قیمت متوقف شد.','error');return;}
     setIsSavingItem(true);
     try {
       await crmApi.updatePriceListItem(itemId, {
-        basePrice: editDraft.basePrice,
-        stockQuantity: editDraft.stockQuantity,
         prices: editDraft.prices,
       });
       await onRefreshBootstrap();
       setEditingItemId(null);
       setEditDraft(null);
-      onShowToast('قیمت‌ها و موجودی کالا ذخیره و به وب‌هوک سایت sanatpish.com ارسال شد.');
+      onShowToast('قیمت گرید داخلی CRM به‌روزرسانی شد؛ اطلاعات مرجع کالا و موجودی تغییر نکرد.');
     } catch (err: any) {
       onShowToast(err.message || 'خطا در ذخیره تغییرات کالا');
     } finally {
@@ -145,184 +111,8 @@ export default function PriceListsView({
     }
   };
 
-  const handleDeleteItem = async (item: PriceListItem) => {
-    try {
-      await crmApi.deletePriceListItem(item.id);
-      await onRefreshBootstrap();
-      onShowToast(`کالای «${item.title}» حذف شد.`);
-    } catch (err: any) {
-      onShowToast(err.message || 'خطا در حذف کالا');
-    }
-  };
-
-  const handleAddProduct = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!newSku.trim() || !newTitle.trim()) {
-      onShowToast('کد کالا (SKU) و عنوان کالا الزامی است.');
-      return;
-    }
-    try {
-      await crmApi.createPriceListItem({
-        sku: newSku.trim(),
-        accountingCode: newAccCode.trim() || undefined,
-        title: newTitle.trim(),
-        category: newCategory.trim() || 'عمومی',
-        unit: newUnit,
-        stockQuantity: Number(newStock) || 0,
-        basePrice: Number(newBasePrice) || 0,
-      });
-      await onRefreshBootstrap();
-      setIsAddProductOpen(false);
-      setNewSku('');
-      setNewAccCode('');
-      setNewTitle('');
-      setNewBasePrice('');
-      onShowToast('کالای جدید اضافه و قیمت آن برای تمام لیست‌های A تا E محاسبه شد.');
-    } catch (err: any) {
-      onShowToast(err.message || 'خطا در ثبت کالا');
-    }
-  };
-
-  const handleAddPriceList = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!newListCode.trim() || !newListName.trim()) {
-      onShowToast('کد گرید و عنوان لیست قیمت الزامی است.');
-      return;
-    }
-    try {
-      await crmApi.createPriceList({
-        code: newListCode.trim().toUpperCase(),
-        name: newListName.trim(),
-        description: newListDesc.trim(),
-        discountPercentFromBase: Number(newListDiscount) || 0,
-        currency: 'IRR',
-      });
-      await onRefreshBootstrap();
-      setIsAddListOpen(false);
-      setNewListCode('');
-      setNewListName('');
-      setNewListDesc('');
-      onShowToast('لیست قیمت جدید ایجاد و برای تمام کالاها فعال شد.');
-    } catch (err: any) {
-      onShowToast(err.message || 'خطا در ایجاد لیست قیمت');
-    }
-  };
-
-  // Real Excel upload and auto-mapping
-  const handleExcelFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const wb = await parseExcelOrCsvFile(file);
-      if (wb.sheets.length === 0 || wb.sheets[0].headers.length === 0) {
-        onShowToast('فایل انتخابی خالی است یا سرتیتر معتبر ندارد.');
-        return;
-      }
-      setParsedWorkbook(wb);
-      setActiveSheetIdx(0);
-      autoMapSheetHeaders(wb.sheets[0].headers);
-      onShowToast(`فایل «${file.name}» با ${toPersianDigits(wb.sheets[0].rows.length)} سطر خوانده شد.`);
-    } catch {
-      onShowToast('خطا در خواندن فایل اکسل. لطفاً فایل با فرمت .xlsx یا .csv معتبر انتخاب کنید.');
-    }
-  };
-
-  const autoMapSheetHeaders = (headers: string[]) => {
-    const map: Record<string, string> = {};
-    headers.forEach((h) => {
-      const low = h.toLowerCase();
-      if (low.includes('sku') || low.includes('کد کالا') || low === 'code') map.sku = h;
-      else if (low.includes('حسابداری') || low.includes('accounting')) map.accountingCode = h;
-      else if (low.includes('عنوان') || low.includes('نام') || low.includes('title') || low.includes('product')) map.title = h;
-      else if (low.includes('دسته') || low.includes('گروه') || low.includes('category')) map.category = h;
-      else if (low.includes('واحد') || low.includes('unit')) map.unit = h;
-      else if (low.includes('موجودی') || low.includes('انبار') || low.includes('stock')) map.stockQuantity = h;
-      else if (low.includes('پایه') || low.includes('base')) map.basePrice = h;
-      else if (low.includes('گرید a') || low.includes('grade a') || low === 'a' || low === 'pricea') map.price_A = h;
-      else if (low.includes('گرید b') || low.includes('grade b') || low === 'b' || low === 'priceb') map.price_B = h;
-      else if (low.includes('گرید c') || low.includes('grade c') || low === 'c' || low === 'pricec') map.price_C = h;
-      else if (low.includes('گرید d') || low.includes('grade d') || low === 'd' || low === 'priced') map.price_D = h;
-      else if (low.includes('گرید e') || low.includes('grade e') || low === 'e' || low === 'pricee') map.price_E = h;
-      else if (low.includes('قیمت') || low.includes('مبلغ') || low.includes('price')) {
-        if (!map.price) map.price = h;
-      }
-    });
-    setColumnMap(map);
-  };
-
-  const activeSheet = parsedWorkbook?.sheets[activeSheetIdx] || null;
-
-  const handleConfirmExcelImport = async () => {
-    if (!activeSheet || !parsedWorkbook) return;
-    if (!columnMap.sku && !columnMap.title) {
-      onShowToast('حداقل یکی از ستون‌های «کد کالا (SKU)» یا «عنوان کالا» را متصل کنید.');
-      return;
-    }
-
-    setIsImportingExcel(true);
-    try {
-      const headerIndex = new Map<string, number>(activeSheet.headers.map((h, i) => [h, i]));
-      const getVal = (row: string[], fieldKey: string) => {
-        const colName = columnMap[fieldKey];
-        if (!colName) return undefined;
-        const idx = headerIndex.get(colName);
-        return idx !== undefined ? row[idx] : undefined;
-      };
-
-      const mappedRows = activeSheet.rows.map((row) => {
-        const obj: Record<string, any> = {
-          sku: getVal(row, 'sku'),
-          accountingCode: getVal(row, 'accountingCode'),
-          title: getVal(row, 'title'),
-          category: getVal(row, 'category'),
-          unit: getVal(row, 'unit'),
-          stockQuantity: getVal(row, 'stockQuantity'),
-          basePrice: getVal(row, 'basePrice'),
-          price: getVal(row, 'price'),
-        };
-        for (const pl of priceLists) {
-          obj[`price_${pl.code}`] = getVal(row, `price_${pl.code}`);
-        }
-        return obj;
-      });
-
-      const result = await crmApi.importPriceListExcel({
-        targetPriceListId: excelMode === 'single_list' ? excelTargetListId : undefined,
-        mode: excelMode,
-        rows: mappedRows,
-        fileName: parsedWorkbook.fileName,
-      });
-
-      await onRefreshBootstrap();
-      setIsExcelModalOpen(false);
-      setParsedWorkbook(null);
-      onShowToast(
-        `ایمپورت اکسل انجام شد: ${toPersianDigits(result.createdCount)} کالای جدید و ${toPersianDigits(
-          result.updatedCount
-        )} کالا به‌روزرسانی گردید.`
-      );
-    } catch (err: any) {
-      onShowToast(err.message || 'خطا در ایمپورت لیست قیمت');
-    } finally {
-      setIsImportingExcel(false);
-    }
-  };
-
-  const handleQuickAccountingSync = async () => {
-    setIsSyncingAcc(true);
-    try {
-      const res = await crmApi.syncAccountingPrices(0);
-      await onRefreshBootstrap();
-      onShowToast(`همگام‌سازی حسابداری انجام شد (${toPersianDigits(res.updatedCount)} کالا بررسی شد).`);
-    } catch (err: any) {
-      onShowToast(err.message || 'خطا در همگام‌سازی حسابداری');
-    } finally {
-      setIsSyncingAcc(false);
-    }
-  };
-
   const handleExportExcel = async () => {
-    exportPriceListsToExcel(items, priceLists, selectedPriceList || undefined);
+    exportPriceListsToExcel(items, activePriceLists, selectedPriceList || undefined);
     await crmApi
       .logExport(
         'price_list',
@@ -338,46 +128,49 @@ export default function PriceListsView({
   return (
     <div className="flex-1 bg-[#F6F6F7] p-5 text-right overflow-y-auto" dir="rtl">
       <div className="max-w-[1440px] mx-auto space-y-5">
-        <SepidarOperationalPanel resource="prices" />
-        <SepidarProductsPanel />
-        <SepidyarV1OperationalDataPanel resource="products" />
-        <div className="grid gap-2 sm:grid-cols-3">
-          <SepidyarV1OperationalDataDisclosure resource="units" />
-          <SepidyarV1OperationalDataDisclosure resource="saleTypes" />
-          <SepidyarV1OperationalDataDisclosure resource="currencies" />
-        </div>
+        <section className="rounded-xl border border-crm-g200 bg-white p-3 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold text-crm-g900">مرجع یکپارچه کالا و انبار سپیدیار</h2><span className="text-[11px] text-crm-g500">داده مرجع فقط‌خواندنی · بدون ورود مجدد کالا</span></div><div className="grid gap-3 xl:grid-cols-2"><SepidyarV1OperationalDataPanel resource="products" /><SepidyarV1OperationalDataPanel resource="stockSummary" /></div><div className="grid gap-2 sm:grid-cols-3"><SepidyarV1OperationalDataDisclosure resource="warehouses" /><SepidyarV1OperationalDataDisclosure resource="units" /><SepidyarV1OperationalDataDisclosure resource="saleTypes" /><SepidyarV1OperationalDataDisclosure resource="currencies" /></div></section>
+        <section className="rounded-xl border border-crm-g200 bg-white p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 className="text-sm font-bold text-crm-g900">سلامت اتصال کاتالوگ و گرید قیمت</h2><p className="text-[11px] text-crm-g500 mt-1">تطبیق فقط با برابری دقیق کد SKU داخلی و کد کالای سپیدار؛ بدون تطبیق بر اساس نام یا حدس.</p></div>
+            <span className="rounded-full border border-crm-g200 px-3 py-1 text-[11px] font-semibold">{catalogMapping?.status==='fresh'?'منبع تازه و کامل':catalogMapping?.status==='disabled'?'همگام‌سازی خاموش':catalogMapping?.status==='stale'?'منبع قدیمی یا ناقص':catalogMapping?.status==='not_configured'?'اتصال پیکربندی نشده':catalogMapping?.status==='not_selected'?'منبع کالا انتخاب نشده':'در حال بررسی'}</span>
+          </div>
+          {catalogMappingError&&<p role="alert" className="text-xs text-crm-danger">{catalogMappingError}</p>}
+          {catalogMapping&&<div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
+            {[
+              ['کالاهای مرجع سپیدار',catalogMapping.referenceProducts],
+              ['ردیف آخرین Sync',catalogMapping.sourceRowCount??'—'],
+              ['ردیف snapshot',catalogMapping.snapshotRowCount??'—'],
+              ['اقلام قیمت داخلی',catalogMapping.priceListItems],
+              ['تطبیق یکتای SKU',catalogMapping.uniquelyMapped],
+              ['بدون تطبیق',catalogMapping.unmapped],
+              ['تطبیق مبهم',catalogMapping.ambiguous],
+            ].map(([label,value])=><div key={String(label)} className="rounded-lg border border-crm-g200 bg-crm-g50 p-3"><div className="text-[11px] text-crm-g500">{label}</div><div className="mt-1 text-lg font-bold tabular-nums text-crm-g900">{toPersianDigits(Number(value).toLocaleString('en-US'))}</div></div>)}
+          </div>}
+          {catalogMapping&&<p className="text-xs leading-6 text-crm-g600">
+            {catalogMapping.status==='disabled'?'همگام‌سازی غیرفعال است؛ آمار زیر فقط آخرین داده ذخیره‌شده است و برای فروش قطعی یا رزرو قابل اتکا نیست.':catalogMapping.status==='fresh'?'تعداد ردیف‌های آخرین دریافت با مرجع کالا برابر است.': 'تا ثبت snapshot کامل و تازه، موجودی و تطبیق کالا برای عملیات قطعی قابل اتکا نیست.'}{(catalogMapping.sourceRowCount!==null&&catalogMapping.sourceRowCount!==catalogMapping.referenceProducts)||(catalogMapping.snapshotRowCount!==null&&catalogMapping.snapshotRowCount!==undefined&&catalogMapping.snapshotRowCount!==catalogMapping.referenceProducts)?' تعداد آخرین Sync یا snapshot با تعداد ردیف‌های مرجع متفاوت است؛ این مغایرت باید قبل از فعال‌سازی عملیات رفع شود.':''}
+            {' '}قیمت‌های رسمی A تا E از منابع فعال و تأییدشده سپیدار دریافت نشده‌اند؛ گریدهای A تا E در این صفحه فقط قیمت‌های داخلی CRM هستند.
+          </p>}
+          {!catalogMapping&&!catalogMappingError&&<p role="status" className="text-xs text-crm-g500">در حال بررسی وضعیت منبع کالا…</p>}
+        </section>
+
         {/* Top Action & Title Row */}
         <div className="bg-white border border-crm-g200 rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
               <Layers className="w-5 h-5 text-[#E56B1E]" />
               <h1 className="text-base font-bold text-crm-g900">
-                مدیریت ۵ لیست قیمت و گریدبندی مشتریان (A تا E)
+                گریدهای تجاری داخلی CRM (A تا E)
               </h1>
             </div>
             <p className="text-xs text-crm-g600 leading-relaxed">
-              <span className="font-semibold text-crm-g800">ورودی داده:</span> فایل اکسل (.xlsx/.csv) یا همگام‌سازی خودکار از API حسابداری
+              <span className="font-semibold text-crm-g800">مرجع کالا:</span> سپیدار V1، فقط‌خواندنی
               <span className="mx-2 text-crm-g300">·</span>
-              <span className="font-semibold text-crm-g800">خروجی داده:</span> اعمال خودکار در پیش‌فاکتور معاملات و پنل اختصاصی سایت sanatpish.com
+              <span className="font-semibold text-crm-g800">قیمت گرید:</span> فقط مقدار معتبر همان گرید؛ بدون جایگزینی از گرید یا قیمت پایه دیگر
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setExcelTargetListId(
-                  selectedPriceList ? selectedPriceList.id : priceLists[0]?.id || 'pl-grade-a'
-                );
-                setExcelMode(selectedPriceList ? 'single_list' : 'multi_grade');
-                setIsExcelModalOpen(true);
-              }}
-              className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Upload className="w-4 h-4" />
-              <span>ایمپورت اکسل لیست قیمت</span>
-            </button>
-
+            <div className="rounded-lg border border-crm-warning-soft bg-crm-warning-soft px-3 py-2 text-[11px] text-crm-warning">گریدهای A تا E قیمت رسمی سپیدار نیستند؛ تا تأیید نگاشت منبع، مقدار ثبت‌نشده نمایش داده می‌شود.</div>
             <button
               type="button"
               onClick={handleExportExcel}
@@ -387,15 +180,7 @@ export default function PriceListsView({
               <span>خروجی اکسل</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleQuickAccountingSync}
-              disabled={isSyncingAcc}
-              className="px-3.5 py-2 bg-white border border-crm-g300 hover:border-[#E56B1E] text-crm-g700 hover:text-[#E56B1E] rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
-            >
-              <RefreshCw className={`w-4 h-4 ${isSyncingAcc ? 'animate-spin' : ''}`} />
-              <span>همگام‌سازی حسابداری</span>
-            </button>
+
 
             <button
               type="button"
@@ -423,7 +208,7 @@ export default function PriceListsView({
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold">ماتریس همه گریدها</span>
               <span className="text-xs font-mono tabular-nums opacity-80">
-                {toPersianDigits(priceLists.length)} لیست
+                {toPersianDigits(activePriceLists.length)} لیست
               </span>
             </div>
             <div
@@ -438,7 +223,7 @@ export default function PriceListsView({
             </div>
           </button>
 
-          {priceLists.map((pl) => {
+          {activePriceLists.map((pl) => {
             const isSelected = selectedListId === pl.id;
             const assignedCount = customerCountByList[pl.id] || 0;
             const sourceLabel =
@@ -464,9 +249,7 @@ export default function PriceListsView({
                     گرید {pl.code}
                   </span>
                   <span className="text-[11px] font-mono tabular-nums text-[#E56B1E] font-semibold">
-                    {pl.discountPercentFromBase > 0
-                      ? `${toPersianDigits(pl.discountPercentFromBase)}٪-`
-                      : 'پایه'}
+                    قیمت مستقل
                   </span>
                 </div>
                 <div className="text-[11px] text-crm-g600 line-clamp-1 font-medium">
@@ -502,23 +285,7 @@ export default function PriceListsView({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsAddListOpen(true)}
-                className="px-3 py-1.5 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>افزودن گرید جدید</span>
-              </button>
 
-              <button
-                type="button"
-                onClick={() => setIsAddProductOpen(true)}
-                className="px-3.5 py-1.5 bg-[#2E2F33] hover:bg-crm-g800 text-white rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>افزودن کالا</span>
-              </button>
             </div>
           </div>
 
@@ -534,17 +301,7 @@ export default function PriceListsView({
                   {toPersianDigits(customerCountByList[selectedPriceList.id] || 0)} مشتری متصل به این لیست
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setExcelMode('single_list');
-                  setExcelTargetListId(selectedPriceList.id);
-                  setIsExcelModalOpen(true);
-                }}
-                className="text-[#E56B1E] hover:underline font-semibold cursor-pointer whitespace-nowrap"
-              >
-                به‌روزرسانی این لیست با فایل اکسل
-              </button>
+
             </div>
           )}
 
@@ -556,18 +313,18 @@ export default function PriceListsView({
                   <th className="py-3 px-3 border-l border-crm-g200 whitespace-nowrap">کد کالا / حسابداری</th>
                   <th className="py-3 px-3 border-l border-crm-g200 min-w-[220px]">عنوان کالا</th>
                   <th className="py-3 px-3 border-l border-crm-g200 text-center whitespace-nowrap">واحد</th>
-                  <th className="py-3 px-3 border-l border-crm-g200 text-center whitespace-nowrap">موجودی</th>
+                  <th className="py-3 px-3 border-l border-crm-g200 text-center whitespace-nowrap">موجودی رسمی</th>
                   {selectedPriceList ? (
                     <>
                       <th className="py-3 px-3 border-l border-crm-g200 text-left whitespace-nowrap">
-                        قیمت پایه (ریال)
+                        قیمت پایه رسمی سپیدار (دریافت نشده)
                       </th>
                       <th className="py-3 px-3 border-l border-crm-g200 text-left whitespace-nowrap text-[#E56B1E]">
                         قیمت گرید {selectedPriceList.code} (ریال)
                       </th>
                     </>
                   ) : (
-                    priceLists.map((pl) => (
+                    activePriceLists.map((pl) => (
                       <th
                         key={pl.id}
                         className="py-3 px-3 border-l border-crm-g200 text-left whitespace-nowrap"
@@ -583,18 +340,12 @@ export default function PriceListsView({
                 {filteredItems.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={selectedPriceList ? 7 : 5 + priceLists.length}
+                      colSpan={selectedPriceList ? 7 : 5 + activePriceLists.length}
                       className="py-12 text-center text-crm-g500"
                     >
                       <div className="space-y-2">
                         <p>هیچ کالایی مطابق جستجوی شما یافت نشد.</p>
-                        <button
-                          type="button"
-                          onClick={() => setIsExcelModalOpen(true)}
-                          className="text-[#E56B1E] font-semibold hover:underline cursor-pointer"
-                        >
-                          ایمپورت کالا و لیست قیمت از فایل اکسل
-                        </button>
+                        <p className="text-xs text-crm-g500">تا زمان تطبیق کد کالا با شناسه مرجع سپیدار، کالای جدید از این صفحه ساخته یا وارد نمی‌شود.</p>
                       </div>
                     </td>
                   </tr>
@@ -621,55 +372,13 @@ export default function PriceListsView({
                           {item.unit}
                         </td>
 
-                        <td className="py-2.5 px-3 border-l border-crm-g100 text-center font-mono tabular-nums">
-                          {isEditing ? (
-                            <input
-                              type="number"
-                              value={editDraft.stockQuantity}
-                              onChange={(e) =>
-                                setEditDraft({
-                                  ...editDraft,
-                                  stockQuantity: Number(e.target.value) || 0,
-                                })
-                              }
-                              className="w-20 px-2 py-1 border border-[#E56B1E] rounded text-center text-xs"
-                              dir="ltr"
-                            />
-                          ) : (
-                            <span
-                              className={
-                                item.stockQuantity > 20
-                                  ? 'text-crm-g800 font-medium'
-                                  : 'text-crm-warning font-bold'
-                              }
-                            >
-                              {toPersianDigits(item.stockQuantity)}
-                            </span>
-                          )}
+                        <td className="py-2.5 px-3 border-l border-crm-g100 text-center text-[11px] text-crm-g500">
+                          موجودی رسمی در کارتابل انبار
                         </td>
 
                         {selectedPriceList ? (
                           <>
-                            <td
-                              className="py-2.5 px-3 border-l border-crm-g100 font-mono tabular-nums text-left text-crm-g500"
-                              dir="ltr"
-                            >
-                              {isEditing ? (
-                                <input
-                                  type="number"
-                                  value={editDraft.basePrice}
-                                  onChange={(e) =>
-                                    setEditDraft({
-                                      ...editDraft,
-                                      basePrice: Number(e.target.value) || 0,
-                                    })
-                                  }
-                                  className="w-28 px-2 py-1 border border-crm-g300 rounded text-left text-xs"
-                                />
-                              ) : (
-                                toPersianDigits(formatIRR(item.basePrice))
-                              )}
-                            </td>
+                            <td className="py-2.5 px-3 border-l border-crm-g100 text-left text-crm-g500" dir="ltr">—</td>
                             <td
                               className="py-2.5 px-3 border-l border-crm-g100 font-mono tabular-nums text-left font-bold text-[#CC5C15]"
                               dir="ltr"
@@ -677,7 +386,7 @@ export default function PriceListsView({
                               {isEditing ? (
                                 <input
                                   type="number"
-                                  value={editDraft.prices[selectedPriceList.id] ?? item.basePrice}
+                                  value={editDraft.prices[selectedPriceList.id] ?? ''}
                                   onChange={(e) =>
                                     setEditDraft({
                                       ...editDraft,
@@ -690,14 +399,14 @@ export default function PriceListsView({
                                   className="w-28 px-2 py-1 border border-[#E56B1E] rounded text-left text-xs font-bold"
                                 />
                               ) : (
-                                toPersianDigits(
-                                  formatIRR(item.prices[selectedPriceList.id] ?? item.basePrice)
-                                )
+                                item.prices[selectedPriceList.id] !== undefined && Number.isFinite(Number(item.prices[selectedPriceList.id])) && Number(item.prices[selectedPriceList.id]) > 0
+                                  ? toPersianDigits(formatIRR(item.prices[selectedPriceList.id]))
+                                  : '—'
                               )}
                             </td>
                           </>
                         ) : (
-                          priceLists.map((pl) => (
+                          activePriceLists.map((pl) => (
                             <td
                               key={pl.id}
                               className="py-2.5 px-3 border-l border-crm-g100 font-mono tabular-nums text-left text-crm-g800"
@@ -706,7 +415,7 @@ export default function PriceListsView({
                               {isEditing ? (
                                 <input
                                   type="number"
-                                  value={editDraft.prices[pl.id] ?? item.basePrice}
+                                  value={editDraft.prices[pl.id] ?? ''}
                                   onChange={(e) =>
                                     setEditDraft({
                                       ...editDraft,
@@ -719,7 +428,7 @@ export default function PriceListsView({
                                   className="w-24 px-1.5 py-1 border border-[#E56B1E] rounded text-left text-xs"
                                 />
                               ) : (
-                                toPersianDigits(formatIRR(item.prices[pl.id] ?? item.basePrice))
+                                item.prices[pl.id] !== undefined && Number.isFinite(Number(item.prices[pl.id])) && Number(item.prices[pl.id]) > 0 ? toPersianDigits(formatIRR(item.prices[pl.id])) : '—'
                               )}
                             </td>
                           ))
@@ -753,26 +462,18 @@ export default function PriceListsView({
                                 <X className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                          ) : (
+                          ) : isCatalogPriceEditable(item) ? (
                             <div className="flex items-center justify-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => startEditingItem(item)}
                                 className="p-1.5 text-crm-g500 hover:text-[#E56B1E] hover:bg-crm-brand-soft rounded transition-colors cursor-pointer"
-                                title="ویرایش قیمت و موجودی"
+                                title="ویرایش قیمت گرید داخلی؛ کد کالا با سپیدار یکتا تطبیق شده"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteItem(item)}
-                                className="p-1.5 text-crm-g400 hover:text-crm-danger hover:bg-crm-danger-soft rounded transition-colors cursor-pointer"
-                                title="حذف کالا"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
                             </div>
-                          )}
+                          ) : <span className="text-[10px] text-crm-warning">تطبیق یکتای سپیدار لازم است</span>}
                         </td>
                       </tr>
                     );
@@ -784,469 +485,7 @@ export default function PriceListsView({
         </div>
       </div>
 
-      {/* ==================== REAL EXCEL IMPORT MODAL ==================== */}
-      {isExcelModalOpen && (
-        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-right">
-            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-[#2F7D57]" />
-                <h2 className="text-sm font-bold text-crm-g900">
-                  ایمپورت واقعی اکسل لیست قیمت (تکی یا ۵ گرید A تا E)
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsExcelModalOpen(false)}
-                className="text-crm-g400 hover:text-crm-g700 p-1 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            <div className="p-5 overflow-y-auto space-y-5 text-xs">
-              {/* Step 1: Import Mode & Template Download */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setExcelMode('multi_grade')}
-                  className={`p-3.5 rounded-lg border text-right cursor-pointer transition-colors ${
-                    excelMode === 'multi_grade'
-                      ? 'border-[#E56B1E] bg-crm-brand-soft/50'
-                      : 'border-crm-g200 hover:bg-crm-g50'
-                  }`}
-                >
-                  <div className="font-bold text-crm-g900">ایمپورت هم‌زمان ۵ لیست قیمت (گرید A تا E)</div>
-                  <div className="text-[11px] text-crm-g500 mt-1">
-                    فایل اکسل شما شامل ستون‌های جداگانه برای قیمت هر گرید است.
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setExcelMode('single_list')}
-                  className={`p-3.5 rounded-lg border text-right cursor-pointer transition-colors ${
-                    excelMode === 'single_list'
-                      ? 'border-[#E56B1E] bg-crm-brand-soft/50'
-                      : 'border-crm-g200 hover:bg-crm-g50'
-                  }`}
-                >
-                  <div className="font-bold text-crm-g900">ایمپورت برای یک لیست قیمت مشخص</div>
-                  <div className="text-[11px] text-crm-g500 mt-1">
-                    یک لیست قیمت (مثلاً گرید A) انتخاب کرده و ستون قیمت آن را وارد کنید.
-                  </div>
-                </button>
-              </div>
-
-              {excelMode === 'single_list' && (
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-crm-g50 p-3 rounded-md border border-crm-g200">
-                  <label className="font-semibold text-crm-g700 whitespace-nowrap">
-                    لیست قیمت مقصد:
-                  </label>
-                  <select
-                    value={excelTargetListId}
-                    onChange={(e) => setExcelTargetListId(e.target.value)}
-                    className="flex-1 bg-white border border-crm-g300 rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#E56B1E]"
-                  >
-                    {priceLists.map((pl) => (
-                      <option key={pl.id} value={pl.id}>
-                        گرید {pl.code} — {pl.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* File Picker & Sample Template */}
-              <div className="border border-dashed border-crm-g300 rounded-lg p-5 bg-crm-g50/60 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  onChange={handleExcelFileSelected}
-                  className="hidden"
-                />
-                <div className="space-y-1">
-                  <div className="font-bold text-crm-g800">
-                    {parsedWorkbook
-                      ? `فایل انتخاب‌شده: ${parsedWorkbook.fileName}`
-                      : 'فایل اکسل (.xlsx یا .csv) خود را انتخاب کنید'}
-                  </div>
-                  <div className="text-[11px] text-crm-g500">
-                    تمام ستون‌ها به صورت واقعی خوانده می‌شوند و پس از تایید، قیمت‌ها در دیتابیس و API سایت به‌روز می‌شوند.
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => downloadSamplePriceListTemplate(excelMode, priceLists)}
-                    className="px-3 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md font-medium flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>دانلود فایل نمونه</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>انتخاب فایل اکسل</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Parsed Sheet Selection + Column Mapping + Live Preview */}
-              {activeSheet && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-crm-g700">شیت انتخابی:</span>
-                      <select
-                        value={activeSheetIdx}
-                        onChange={(e) => {
-                          const idx = Number(e.target.value);
-                          setActiveSheetIdx(idx);
-                          if (parsedWorkbook?.sheets[idx]) {
-                            autoMapSheetHeaders(parsedWorkbook.sheets[idx].headers);
-                          }
-                        }}
-                        className="border border-crm-g300 rounded px-2.5 py-1 bg-white"
-                      >
-                        {parsedWorkbook?.sheets.map((s, idx) => (
-                          <option key={s.name} value={idx}>
-                            {s.name} ({toPersianDigits(s.rows.length)} ردیف)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <span className="text-crm-success font-semibold flex items-center gap-1">
-                      <CheckCircle2 className="w-4 h-4" />
-                      {toPersianDigits(activeSheet.headers.length)} ستون و{' '}
-                      {toPersianDigits(activeSheet.rows.length)} ردیف واقعی شناسایی شد
-                    </span>
-                  </div>
-
-                  {/* Field Mapping Grid */}
-                  <div className="bg-crm-g50 border border-crm-g200 rounded-lg p-4 space-y-3">
-                    <div className="font-bold text-crm-g800">
-                      نگاشت ستون‌های فایل اکسل به فیلدهای سیستم (ورودی اکسل ← ستون دیتابیس):
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                      {[
-                        { key: 'sku', label: 'کد کالا (SKU) *' },
-                        { key: 'title', label: 'عنوان کالا *' },
-                        { key: 'accountingCode', label: 'کد حسابداری کالا' },
-                        { key: 'unit', label: 'واحد اندازه‌گیری' },
-                        { key: 'stockQuantity', label: 'موجودی انبار' },
-                        { key: 'category', label: 'دسته‌بندی' },
-                        ...(excelMode === 'single_list'
-                          ? [{ key: 'price', label: 'ستون قیمت این گرید *' }]
-                          : [
-                              { key: 'basePrice', label: 'قیمت پایه' },
-                              ...priceLists.map((pl) => ({
-                                key: `price_${pl.code}`,
-                                label: `قیمت گرید ${pl.code}`,
-                              })),
-                            ]),
-                      ].map((field) => (
-                        <div key={field.key} className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-crm-g700">
-                            {field.label}
-                          </label>
-                          <select
-                            value={columnMap[field.key] || ''}
-                            onChange={(e) =>
-                              setColumnMap((prev) => ({
-                                ...prev,
-                                [field.key]: e.target.value,
-                              }))
-                            }
-                            className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#E56B1E]"
-                          >
-                            <option value="">-- بدون اتصال --</option>
-                            {activeSheet.headers.map((h) => (
-                              <option key={h} value={h}>
-                                {h}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Preview First 5 Rows */}
-                  <div className="border border-crm-g200 rounded-lg overflow-x-auto">
-                    <table className="w-full text-right border-collapse text-[11px]">
-                      <thead>
-                        <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
-                          {activeSheet.headers.map((h) => (
-                            <th key={h} className="py-2 px-3 border-l border-crm-g200 whitespace-nowrap">
-                              {h}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-crm-g100">
-                        {activeSheet.rows.slice(0, 5).map((r, rIdx) => (
-                          <tr key={rIdx}>
-                            {r.map((cell, cIdx) => (
-                              <td
-                                key={cIdx}
-                                className="py-1.5 px-3 border-l border-crm-g100 text-crm-g700 whitespace-nowrap font-mono tabular-nums"
-                              >
-                                {cell}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="px-5 py-3.5 bg-crm-g50 border-t border-crm-g200 flex items-center justify-between">
-              <div className="text-[11px] text-crm-g500 flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 text-crm-g400" />
-                <span>کالاهای دارای SKU مشابه به‌روزرسانی و کالاهای جدید به کاتالوگ اضافه می‌شوند.</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsExcelModalOpen(false)}
-                  className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs font-medium text-crm-g700 hover:bg-crm-g100 cursor-pointer"
-                >
-                  انصراف
-                </button>
-                <button
-                  type="button"
-                  disabled={!activeSheet || isImportingExcel}
-                  onClick={handleConfirmExcelImport}
-                  className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-2 cursor-pointer"
-                >
-                  {isImportingExcel && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>ثبت و ایمپورت نهایی</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== ADD PRODUCT MODAL ==================== */}
-      {isAddProductOpen && (
-        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleAddProduct}
-            className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-lg overflow-hidden text-right"
-          >
-            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-crm-g900">افزودن کالای جدید به لیست‌های قیمت</h2>
-              <button
-                type="button"
-                onClick={() => setIsAddProductOpen(false)}
-                className="text-crm-g400 hover:text-crm-g700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-crm-g700 mb-1">کد کالا (SKU) *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newSku}
-                    onChange={(e) => setNewSku(e.target.value)}
-                    placeholder="مثال: SP-800"
-                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
-                    dir="ltr"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-crm-g700 mb-1">کد در حسابداری</label>
-                  <input
-                    type="text"
-                    value={newAccCode}
-                    onChange={(e) => setNewAccCode(e.target.value)}
-                    placeholder="مثال: 105009"
-                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
-                    dir="ltr"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-crm-g700 mb-1">عنوان کالا *</label>
-                <input
-                  type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="نام دقیق محصول"
-                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-crm-g700 mb-1">واحد</label>
-                  <select
-                    value={newUnit}
-                    onChange={(e) => setNewUnit(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-crm-g300 rounded-md bg-white"
-                  >
-                    <option value="بسته">بسته</option>
-                    <option value="کارتن">کارتن</option>
-                    <option value="عدد">عدد</option>
-                    <option value="رول">رول</option>
-                    <option value="کیلوگرم">کیلوگرم</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-crm-g700 mb-1">موجودی انبار</label>
-                  <input
-                    type="number"
-                    value={newStock}
-                    onChange={(e) => setNewStock(e.target.value)}
-                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
-                    dir="ltr"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-crm-g700 mb-1">قیمت پایه (ریال) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={newBasePrice}
-                    onChange={(e) => setNewBasePrice(e.target.value)}
-                    placeholder="15000000"
-                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
-                    dir="ltr"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-crm-g700 mb-1">دسته‌بندی</label>
-                <input
-                  type="text"
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value)}
-                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
-                />
-              </div>
-              <p className="text-[11px] text-crm-g500 bg-crm-g50 p-2.5 rounded border border-crm-g200">
-                پس از ثبت، قیمت این کالا به‌صورت خودکار برای هر ۵ لیست قیمت (A تا E) بر اساس درصد تخفیف هر گرید محاسبه می‌شود و بعداً می‌توانید هر گرید را جداگانه ویرایش کنید.
-              </p>
-            </div>
-            <div className="px-5 py-3 bg-crm-g50 border-t border-crm-g200 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsAddProductOpen(false)}
-                className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs text-crm-g700 cursor-pointer"
-              >
-                انصراف
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md text-xs font-semibold cursor-pointer"
-              >
-                ذخیره کالا
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* ==================== ADD PRICE LIST MODAL ==================== */}
-      {isAddListOpen && (
-        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleAddPriceList}
-            className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-md overflow-hidden text-right"
-          >
-            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-crm-g900">تعریف لیست قیمت / گرید جدید</h2>
-              <button
-                type="button"
-                onClick={() => setIsAddListOpen(false)}
-                className="text-crm-g400 hover:text-crm-g700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3.5 text-xs">
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-crm-g700 mb-1">کد گرید *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newListCode}
-                    onChange={(e) => setNewListCode(e.target.value)}
-                    placeholder="مثال: F یا VIP"
-                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
-                    dir="ltr"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="block font-semibold text-crm-g700 mb-1">عنوان لیست قیمت *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newListName}
-                    onChange={(e) => setNewListName(e.target.value)}
-                    placeholder="مثال: لیست قیمت VIP صادراتی"
-                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-crm-g700 mb-1">
-                  درصد تخفیف اولیه نسبت به قیمت پایه
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="90"
-                  value={newListDiscount}
-                  onChange={(e) => setNewListDiscount(e.target.value)}
-                  className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
-                  dir="ltr"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-crm-g700 mb-1">توضیحات</label>
-                <textarea
-                  rows={2}
-                  value={newListDesc}
-                  onChange={(e) => setNewListDesc(e.target.value)}
-                  placeholder="توضیح مخاطب هدف این گرید"
-                  className="w-full px-3 py-2 border border-crm-g300 rounded-md"
-                />
-              </div>
-            </div>
-            <div className="px-5 py-3 bg-crm-g50 border-t border-crm-g200 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsAddListOpen(false)}
-                className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs text-crm-g700 cursor-pointer"
-              >
-                انصراف
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md text-xs font-semibold cursor-pointer"
-              >
-                ایجاد لیست قیمت
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }

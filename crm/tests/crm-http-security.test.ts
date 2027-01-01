@@ -57,6 +57,7 @@ before(async () => {
     actor.permissionOverrides = {
       workspace: ['view'],
       contacts: ['view', 'edit'],
+      inquiries: ['view', 'create'],
       finance: ['view', 'create'],
       staff: ['view', 'create', 'edit'],
       proformas: ['view', 'create', 'edit'],
@@ -87,7 +88,7 @@ before(async () => {
       {
         id: 'contact-owned', name: 'Owned customer', type: 'company', owner: 'Shared Sales Name',
         ownerUserId: salesUserId, priceListId: 'pl-grade-a', gradeCode: 'A', paymentProfile: { allowedMethods: ['cash'], creditUsed: 0, activeChecksCount: 0, activeChecksAmount: 0 },
-        portalAccount: { enabled: true, username: 'customer', status: 'active', inviteToken: 'do-not-leak', inviteUrl: 'https://private.invalid/invite' },
+        portalAccount: { enabled: true, username: 'customer', status: 'active', portalUserId: 'crm:customer-owned', inviteToken: 'do-not-leak', inviteUrl: 'https://private.invalid/invite' },
         createdAtDate: '2026-12-17', rawDate: '2026-12-17', updatedAt: '2026-12-17', secretExtension: 'do-not-leak',
       },
       {
@@ -144,6 +145,23 @@ before(async () => {
       createdAt: '2026-12-17', updatedAt: '2026-12-17',
     }];
   });
+});
+
+test('staff cannot forge website-origin requests; direct intake remains available', async () => {
+  const forged = await api('/api/crm/inquiries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channel: 'website_sanatpish', customerName: 'Forged website request' }),
+  });
+  assert.equal(forged.response.status, 403);
+  assert.equal(forged.body.code, 'WEBSITE_INQUIRY_SOURCE_PROTECTED');
+  const direct = await api('/api/crm/inquiries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channel: 'phone', customerName: 'Manual phone request' }),
+  });
+  assert.equal(direct.response.status, 201);
+  assert.equal(direct.body.data.channel, 'phone');
 });
 
 after(async () => {
@@ -376,6 +394,12 @@ test('HTTP financial view does not imply approval and permission managers cannot
 });
 
 test('HTTP commercial journey keeps manual payments pending and makes approvals/payments/orders idempotent', async () => {
+  const orphanPayment = await api('/api/crm/finance/payments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customerName: 'نام بدون پرونده', amount: 25, currency: 'TOMAN', method: 'cash' }),
+  });
+  assert.equal(orphanPayment.response.status, 400);
+  assert.equal(orphanPayment.body.code, 'PAYMENT_CUSTOMER_REQUIRED');
   const manualPayment = await api('/api/crm/finance/payments', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ contactId: 'contact-owned', customerName: 'Owned customer', amount: 25, currency: 'TOMAN', method: 'cash' }),
@@ -508,8 +532,18 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   const order = await api('/api/crm/orders/from-proforma/proforma-owned', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash' }),
   });
-  assert.equal(order.response.status, 201);
-  assert.equal(order.body.data.financialStatus, 'paid');
+  assert.equal(order.response.status, 409);
+  assert.equal(order.body.code, 'SEPIDAR_V1_STOCK_DATABASE_REQUIRED');
+  assert.equal(crmRepo.read().orders.some(o=>o.proformaId==='proforma-owned'),false);
+  // Preview cannot create a live order without canonical stock. Seed an already
+  // existing historical order only in this isolated JSON fixture to keep the
+  // duplicate-order guard covered. The V1 PostgreSQL suite runs actual creation.
+  crmRepo.update((db: any) => {
+    db.orders.unshift({id:'fixture-existing-paid-order',orderNumber:'ORD-EXISTING-PAID',
+      proformaId:'proforma-owned',contactId:'contact-owned',assignedUserId:salesUserId,
+      customerName:'Owned customer',status:'confirmed',financialStatus:'paid',
+      currency:'TOMAN',payableAmount:100,items:[],history:[],shippingStatus:'not_shipped',supplyStatus:'pending_check'});
+  });
   const duplicateOrder = await api('/api/crm/orders/from-proforma/proforma-owned', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
   });
@@ -546,9 +580,20 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   const unpaidOrder = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash' }),
   });
-  assert.equal(unpaidOrder.response.status, 201);
-  assert.equal(unpaidOrder.body.data.financialStatus, 'unpaid');
-  const prematureInvoice = await api(`/api/crm/orders/${unpaidOrder.body.data.id}/issue-final-invoice`, {
+  assert.equal(unpaidOrder.response.status, 409);
+  assert.equal(unpaidOrder.body.code, 'SEPIDAR_V1_STOCK_DATABASE_REQUIRED');
+  assert.equal(crmRepo.read().orders.some(o=>o.proformaId==='proforma-approved-unpaid'),false);
+  // Financial receipt coverage operates on a pre-existing order, not an order
+  // created by bypassing stock validation in the preview runtime.
+  const existingUnpaidOrderId='fixture-existing-unpaid-order';
+  crmRepo.update((db: any) => {
+    db.orders.unshift({id:existingUnpaidOrderId,orderNumber:'ORD-EXISTING-UNPAID',
+      proformaId:'proforma-approved-unpaid',contactId:'contact-owned',assignedUserId:salesUserId,
+      customerName:'Owned customer',status:'confirmed',financialStatus:'unpaid',
+      currency:'TOMAN',payableAmount:200,items:[],history:[],shippingStatus:'not_shipped',supplyStatus:'pending_check',
+      paymentMethod:'cash',paymentLegs:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+  });
+  const prematureInvoice = await api(`/api/crm/orders/${existingUnpaidOrderId}/issue-final-invoice`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
   });
   assert.equal(prematureInvoice.response.status, 400);
@@ -558,7 +603,7 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   for (const [amount, currency, expected] of [[50, 'TOMAN', 'partially_paid'], [1499, 'IRR', 'partially_paid'], [1, 'IRR', 'paid']] as const) {
     const receipt = await api('/api/crm/finance/payments', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: unpaidOrder.body.data.id, amount, currency, method: 'cash' }),
+      body: JSON.stringify({ orderId: existingUnpaidOrderId, amount, currency, method: 'cash' }),
     });
     assert.equal(receipt.response.status, 201);
     assert.equal(receipt.body.data.contactId, 'contact-owned');
@@ -566,7 +611,7 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: 'approved' }),
     });
     assert.equal(verification.response.status, 200);
-    assert.equal(crmRepo.read().orders.find(o => o.id === unpaidOrder.body.data.id)?.financialStatus, expected);
+    assert.equal(crmRepo.read().orders.find(o => o.id === existingUnpaidOrderId)?.financialStatus, expected);
     assert.equal(crmRepo.read().proformas.find(p => p.id === 'proforma-approved-unpaid')?.status,
       expected === 'paid' ? 'payment_completed' : 'customer_approved');
   }
@@ -581,9 +626,25 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   const customerPortalJourney = await api('/api/v1/portal/customer/contact-owned', { headers: { 'x-crm-playground': 'internal-preview' } });
   assert.equal(customerPortalJourney.response.status, 200);
-  assert.equal(customerPortalJourney.body.orders[0].id, 'order-owned-pickup');
-  assert.equal(customerPortalJourney.body.shipments[0].id, 'shipment-owned-pickup');
-  assert.match(customerPortalJourney.body.orders[0].nextAction, /آماده تحویل حضوری/);
+  const pickupOrder=customerPortalJourney.body.orders.find((order:any)=>order.id==='order-owned-pickup');
+  const pickupShipment=customerPortalJourney.body.shipments.find((shipment:any)=>shipment.id==='shipment-owned-pickup');
+  assert.ok(pickupOrder);
+  assert.ok(pickupShipment);
+  assert.match(pickupOrder.nextAction, /آماده تحویل حضوری/);
+  const sepidarDocumentsWithoutDatabase = await api('/api/v1/portal/customer/crm%3Acustomer-owned/sepidar-sales-documents', {
+    headers: { 'x-crm-playground': 'internal-preview' },
+  });
+  assert.equal(sepidarDocumentsWithoutDatabase.response.status, 503);
+  assert.equal(sepidarDocumentsWithoutDatabase.body.code, 'CUSTOMER_SEPIDAR_DOCUMENTS_UNAVAILABLE');
+  crmRepo.update((db: any) => {
+    const original = db.contacts.find((contact: any) => contact.id === 'contact-owned');
+    original.mobile = '09120000000';
+    db.contacts.push({ ...original, id: 'contact-owned-duplicate', customerCode: 'DUP-PORTAL' });
+  });
+  const ambiguousCustomerPortal = await api('/api/v1/portal/customer/09120000000', { headers: { 'x-crm-playground': 'internal-preview' } });
+  assert.equal(ambiguousCustomerPortal.response.status, 409);
+  assert.equal(ambiguousCustomerPortal.body.code, 'CUSTOMER_IDENTITY_AMBIGUOUS');
+  crmRepo.update((db: any) => { db.contacts = db.contacts.filter((contact: any) => contact.id !== 'contact-owned-duplicate'); });
   const pickupBeforeReady = await api('/api/crm/shipments', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ orderId: 'order-owned-not-ready', method: 'in_person_pickup' }),
@@ -664,11 +725,29 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   const availableSupply = await api(`/api/crm/supply/${realSupplyRequest.body.data.id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'available', availableQty: 2 }),
   });
-  assert.equal(availableSupply.response.status, 200);
+  assert.equal(availableSupply.response.status, 409, JSON.stringify(availableSupply.body));
+  assert.equal(availableSupply.body.code, 'SEPIDAR_V1_STOCK_DATABASE_REQUIRED');
+  assert.equal(crmRepo.read().supplyRequests.find(s=>s.id===realSupplyRequest.body.data.id)?.status,'needs_check');
+  // Test the reservation transition separately for a previously checked supply
+  // fixture. The PostgreSQL V1 suite exercises both real successful transitions.
+  crmRepo.update((db:any)=>{
+    const supply=db.supplyRequests.find((s:any)=>s.id===realSupplyRequest.body.data.id);
+    supply.status='available';supply.availableQty=2;
+  });
   const reservedSupply = await api(`/api/crm/supply/${realSupplyRequest.body.data.id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ready_for_delivery', reservedQty: 2 }),
   });
-  assert.equal(reservedSupply.response.status, 200);
+  assert.equal(reservedSupply.response.status, 409, JSON.stringify(reservedSupply.body));
+  assert.equal(reservedSupply.body.code, 'SEPIDAR_V1_STOCK_DATABASE_REQUIRED');
+  assert.equal(crmRepo.read().supplyRequests.find(s=>s.id===realSupplyRequest.body.data.id)?.status,'available');
+  // Continue the independent shipment tests with an existing, previously
+  // reserved order in the isolated JSON fixture; do not bypass the API gate.
+  crmRepo.update((db:any)=>{
+    const supply=db.supplyRequests.find((s:any)=>s.id===realSupplyRequest.body.data.id);
+    supply.status='ready_for_delivery';supply.reservedQty=2;supply.stockSource='warehouse_checked';
+    const line=db.orders.find((o:any)=>o.id==='order-real-items').items[0];
+    line.supplyStatus='ready_for_delivery';line.suppliedQuantity=2;
+  });
 
   const unpaidShipment = await api('/api/crm/shipments', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

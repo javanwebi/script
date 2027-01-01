@@ -155,6 +155,7 @@ export default function IndustrialProfileView({
           (part.sku && ci.sku.toLowerCase() === part.sku.toLowerCase()) ||
           ci.title.includes(part.partName)
       );
+      const gradePrice=contact?.priceListId?Number(catalogMatch?.prices?.[contact.priceListId]):0;
       await crmApi.createInquiry({
         channel: 'forza',
         contactId: fac.contactId,
@@ -169,7 +170,7 @@ export default function IndustrialProfileView({
             title: `${part.partName} (${machine.machineName})`,
             quantity: part.quantityPerUnit || 1,
             unit: catalogMatch?.unit || 'عدد',
-            unitPrice: catalogMatch?.basePrice || 0,
+            unitPrice: Number.isFinite(gradePrice)&&gradePrice>0?gradePrice:0,
             technicalSpecs: part.technicalSpecs || '',
           },
         ],

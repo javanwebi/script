@@ -1,3 +1,4 @@
+import { documentOriginLabel } from '../../../shared/sepidarDocumentWorkspace';
 import SepidarCustomerPanel from './SepidarCustomerPanel';
 import DossierForzaSummary from './DossierForzaSummary';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -251,7 +252,7 @@ export default function CustomerDossierPage({
     fieldOfActivity: contact.fieldOfActivity || '',
   });
   const [priceListIdDraft, setPriceListIdDraft] = useState<string | undefined>(
-    contact.priceListId || bootstrap.priceLists[0]?.id
+    contact.priceListId || ''
   );
   const [paymentDraft, setPaymentDraft] = useState<CustomerPaymentProfile>({
     ...DEFAULT_PAYMENT,
@@ -644,7 +645,7 @@ export default function CustomerDossierPage({
       address: contact.address || '',
       fieldOfActivity: contact.fieldOfActivity || '',
     });
-    setPriceListIdDraft(contact.priceListId || bootstrap.priceLists[0]?.id);
+    setPriceListIdDraft(contact.priceListId || '');
     setPaymentDraft({ ...DEFAULT_PAYMENT, ...(contact.paymentProfile || {}) });
     setPortalUsername(contact.portalAccount?.username || contact.mobile || '');
     setEditModalMode(mode);
@@ -1335,6 +1336,7 @@ export default function CustomerDossierPage({
                       <summary className="cursor-pointer list-none p-3 hover:bg-crm-g50 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-crm-g800">{kind} #{toPersianDigits(doc.document_number||doc.external_id)}</div>
+                          <div className="text-xs text-crm-ink-muted">{documentOriginLabel(doc.origin)}</div>
                           <div className="text-[11px] text-crm-g500">{doc.document_date||'تاریخ نامشخص'} · {toPersianDigits(doc.item_count??rows.length)} قلم{doc.source_missing?' · در منبع یافت نشد':doc.closed?' · بسته‌شده':''}</div>
                         </div>
                         <div className="text-left shrink-0">
@@ -1715,7 +1717,8 @@ export default function CustomerDossierPage({
                         onChange={(e) => setPriceListIdDraft(e.target.value)}
                         className="w-full border border-crm-g200 rounded px-3 py-2 bg-white"
                       >
-                        {bootstrap.priceLists.map((pl) => (
+                        <option value="">بدون گرید — نیازمند تعیین قیمت</option>
+                        {bootstrap.priceLists.filter(pl=>pl.isActive).map((pl) => (
                           <option key={pl.id} value={pl.id}>
                             گرید {pl.code} — {pl.name}
                           </option>

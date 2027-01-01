@@ -149,6 +149,8 @@ export const crmApi = {
     requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/ready`,{method:'POST'}),
   sendSepidarProformaToPortal: (id:string) =>
     requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/send`,{method:'POST'}),
+  getReservableOrders: () =>
+    requestJson<{ok:boolean;data:Record<string,any>[]}>('/api/crm/inventory/reservable-orders'),
   getInventoryReservations: () =>
     requestJson<{ok:boolean;data:Record<string,any>[]}>('/api/crm/inventory/reservations'),
   getStockSummary: () =>
@@ -157,12 +159,24 @@ export const crmApi = {
     requestJson<{ok:boolean;data:Record<string,any>}>('/api/crm/inventory/reservations',{method:'POST',body:JSON.stringify(payload)}),
   updateInventoryReservation: (id:string,payload:Record<string,unknown>) =>
     requestJson<{ok:boolean;data:Record<string,any>}>(`/api/crm/inventory/reservations/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify(payload)}),
+  sepidyarV1CatalogMapping: (signal?:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:'fresh'|'stale'|'disabled'|'not_configured'|'not_selected';syncEnabled:boolean;referenceProducts:number;sourceRowCount:number|null;snapshotRowCount?:number|null;priceListItems:number;skuMatches:Record<string,number>;sourceSkuMatches:Record<string,number>;uniquelyMapped:number;unmapped:number;ambiguous:number;readAt:string|null;lastSuccessAt:string|null;officialPrices:'unverified'}}>(
+      '/api/crm/sepidyar-v1/catalog-mapping',{signal}
+    ),
   sepidyarV1CustomerProfile: (id:string,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:{status:string;customer:Record<string,string|number|boolean|null>|null;phones:Record<string,string|number|boolean|null>[];addresses:Record<string,string|number|boolean|null>[];readAt:string|null;phonesReadAt:string|null;addressesReadAt:string|null}}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-profile`,{signal}),
   salesDocumentsCenter: (params:{resource:'all'|'quotations'|'invoices'|'returnedInvoices';q:string;page:number;pageSize:number},signal?:AbortSignal) =>
     requestJson<{ok:boolean;data:{status:string;records:Array<Record<string,any>>;total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};conversion?:{known:boolean;linked:number;unlinked:number};readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       '/api/crm/sepidyar-v1/sales-documents?'+new URLSearchParams({resource:params.resource,q:params.q,page:String(params.page),pageSize:String(params.pageSize)}),{signal}
     ),
+  officialStock: (page:number,q:string,signal?:AbortSignal) =>
+    requestJson<{ok:boolean;data:{configured:boolean;fresh:boolean;readAt:string|null;rows:Record<string,any>[];total:number;page:number;pageSize:number}}>('/api/crm/inventory/official-stock?'+new URLSearchParams({page:String(page),q}),{signal}),
+  officialCommitments: (signal?:AbortSignal) =>
+    requestJson<{ok:boolean;data:Record<string,any>[]}>('/api/crm/inventory/official-commitments',{signal}),
+  createOfficialCommitment: (payload:Record<string,unknown>) =>
+    requestJson<{ok:boolean;data:Record<string,any>[];expiresInHours:number}>('/api/crm/inventory/official-commitments',{method:'POST',body:JSON.stringify(payload)}),
+  releaseOfficialCommitment: (id:string,reason:string) =>
+    requestJson<{ok:boolean;data:Record<string,any>}>(`/api/crm/inventory/official-commitments/${encodeURIComponent(id)}/release`,{method:'PATCH',body:JSON.stringify({reason})}),
   warehouseLocations: (signal?:AbortSignal) =>
     requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/inventory/locations',{signal}),
   warehouseLedger: (sku:string,signal?:AbortSignal) =>
@@ -189,6 +203,8 @@ export const crmApi = {
     requestJson<{ok:boolean;data:any}>('/api/crm/inventory/discrepancies',{method:'POST',body:JSON.stringify(body)}),
   warehouseExitChecks: (signal?:AbortSignal) =>
     requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/warehouse/exit-checks',{signal}),
+  warehouseReviewExitCheck: (id:string,status:'passed'|'failed'|'rework') =>
+    requestJson<{ok:boolean;data:any}>(`/api/crm/warehouse/exit-checks/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify({status})}),
   warehouseCreateExitCheck: (body:Record<string,unknown>) =>
     requestJson<{ok:boolean;data:any}>('/api/crm/warehouse/exit-checks',{method:'POST',body:JSON.stringify(body)}),
   sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal,selection?:{resource:string;documentId:string}) =>

@@ -19,9 +19,10 @@ import {
   Wrench,
   Settings,
   MessageSquare,
+  FileText,
 } from 'lucide-react';
 import { AuthenticatedSession, CrmBootstrapData } from '../types';
-import { canViewModule } from '../navigation';
+import { canAct, canViewModule } from '../navigation';
 import { crmApi } from '../services/crmApi';
 import { formatPersianNumber, toPersianDigits } from '../utils/persian';
 import {
@@ -35,6 +36,9 @@ interface MyWorkspaceViewProps {
   onNavigate: (moduleId: string) => void;
   onOpenQuickSale: () => void;
   onRefresh: () => Promise<void>;
+  sepidarQueueSummary?: {configured:boolean; stats:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}} | null;
+  sepidarQueueError?: boolean;
+  onOpenSepidarQueue?: (status:string) => void;
 }
 
 export default function MyWorkspaceView({
@@ -43,6 +47,9 @@ export default function MyWorkspaceView({
   onNavigate,
   onOpenQuickSale,
   onRefresh,
+  sepidarQueueSummary,
+  sepidarQueueError,
+  onOpenSepidarQueue,
 }: MyWorkspaceViewProps) {
   const [insights, setInsights] = useState<any | null>(null);
   const [channelCounts, setChannelCounts] = useState<Record<string, number> | null>(null);
@@ -53,13 +60,16 @@ export default function MyWorkspaceView({
   const [creatingPartInquiryId, setCreatingPartInquiryId] = useState<string | null>(null);
 
   const canViewFinancials =
-    session.effective.isSuperAdmin || session.effective.commercialLimits.canViewFinancials;
+    session.effective.isSuperAdmin ||
+    session.effective.commercialLimits?.canViewFinancials ||
+    canViewModule(session.effective, 'finance');
   const isManager =
     session.effective.isSuperAdmin ||
     session.effective.roleCodes.includes('sales_manager') ||
     session.effective.roleCodes.includes('finance');
 
   useEffect(() => {
+    if(!canViewModule(session.effective,'reports'))return;
     let active = true;
     crmApi
       .fetchInsights()
@@ -70,7 +80,7 @@ export default function MyWorkspaceView({
     return () => {
       active = false;
     };
-  }, [bootstrap.meta.updatedAt]);
+  }, [bootstrap.meta.updatedAt,session.effective]);
 
   useEffect(() => {
     if (!canViewModule(session.effective, 'inquiries')) return;
@@ -154,7 +164,7 @@ export default function MyWorkspaceView({
       desc: `کالاهای فعال در کاتالوگ: ${toPersianDigits(new Set((bootstrap.priceListItems || []).map((i: any) => i.sku).filter(Boolean)).size)} قلم کالا`,
       done: new Set((bootstrap.priceListItems || []).map((i: any) => i.sku).filter(Boolean)).size > 0,
       actionLabel: 'ایمپورت اکسل کالاها',
-      targetModule: 'settings',
+      targetModule: 'settings-import',
     },
     {
       id: 'customers_import',
@@ -173,7 +183,7 @@ export default function MyWorkspaceView({
           : 'تنظیم کلید وب‌سرویس کاوه‌نگار، ملی‌پیامک، فراز اس‌ام‌اس یا SMS.ir',
       done: bootstrap.systemSettings?.smsProviderStatus === 'connected',
       actionLabel: 'تنظیم درگاه پیامک',
-      targetModule: 'sms',
+      targetModule: 'settings-sms',
     },
   ];
   const completedOnboardingCount = onboardingSteps.filter((s) => s.done).length;
@@ -222,11 +232,13 @@ export default function MyWorkspaceView({
   const handleCreatePartInquiryFromAlert = async (item: (typeof dueFactoryParts)[number]) => {
     setCreatingPartInquiryId(item.partId);
     try {
+      const contact=bootstrap.contacts.find(row=>row.id===item.contactId);
       const catalogMatch = (bootstrap.priceListItems || []).find(
         (ci) =>
           (item.sku && ci.sku.toLowerCase() === item.sku.toLowerCase()) ||
           ci.title.includes(item.partName)
       );
+      const gradePrice=contact?.priceListId?Number(catalogMatch?.prices?.[contact.priceListId]):0;
       await crmApi.createInquiry({
         channel: 'forza',
         contactId: item.contactId,
@@ -240,7 +252,7 @@ export default function MyWorkspaceView({
             title: `${item.partName} (${item.machineName})`,
             quantity: item.quantityPerUnit || 1,
             unit: catalogMatch?.unit || 'عدد',
-            unitPrice: catalogMatch?.basePrice || 0,
+            unitPrice: Number.isFinite(gradePrice)&&gradePrice>0?gradePrice:0,
             technicalSpecs: item.technicalSpecs,
           },
         ],
@@ -295,7 +307,7 @@ export default function MyWorkspaceView({
           <h1>میزکار امروز</h1>
           <p>{session.user.fullName} · {new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(new Date())}</p>
         </div>
-        {canViewModule(session.effective, 'inquiries') && <button type="button" className="crm-primary-action" onClick={onOpenQuickSale}>
+        {canAct(session.effective, 'inquiries','create') && <button type="button" className="crm-primary-action" onClick={onOpenQuickSale}>
           <Zap size={18} /><span>ثبت فروش حضوری</span>
         </button>}
       </div>
@@ -312,20 +324,45 @@ export default function MyWorkspaceView({
         </div>
       )}
 
-      {canViewModule(session.effective, 'inquiries') && <section className="crm-channel-section" aria-label="مسیرهای فروش">
-        <div className="crm-section-heading"><h2>مسیرهای فروش</h2><button type="button" onClick={() => onNavigate('inquiries')}>همه درخواست‌ها <ArrowLeft size={16} /></button></div>
-        <div className="crm-channel-grid">
+      {(canViewModule(session.effective,'supply')||canViewModule(session.effective,'shipping')||canViewModule(session.effective,'finance'))&&<section className="crm-workspace-summary" aria-label="کارتابل واحدهای عملیاتی">
+        {([{id:'warehouse-ops',module:'supply',label:'موجودی و عملیات انبار',hint:'موجودی رسمی، رسید و مغایرت'},
+          {id:'orders-supply',module:'supply',label:'اقلام نیازمند تأمین',hint:toPersianDigits(shortageSupply.length)+' مورد'},
+          {id:'warehouse-exit',module:'shipping',label:'کنترل خروج انبار',hint:'تأیید کنترل مرسوله'},
+          {id:'orders-shipping',module:'shipping',label:'ارسال و تحویل',hint:toPersianDigits(delayedShipments.length)+' دارای تأخیر'},
+          {id:'finance',module:'finance',label:'بررسی پرداخت',hint:toPersianDigits(pendingPayments.length)+' در انتظار'}] as const).filter(item=>canViewModule(session.effective,item.module)).map(item=><button key={item.id} type="button" className="crm-summary-metric text-right" onClick={()=>onNavigate(item.id)}><span className="font-semibold">{item.label}</span><small>{item.hint}</small><ArrowLeft size={15}/></button>)}
+      </section>}
+      <div className="crm-daily-inbox">
+        {canViewModule(session.effective, 'inquiries') && <section className="crm-inbox-panel" aria-label="درخواست‌های فروش">
+          <div className="crm-inbox-panel-heading"><h2><Inbox size={19}/> درخواست‌های فروش</h2><button type="button" onClick={() => onNavigate('inquiries')}>همه درخواست‌ها <ArrowLeft size={15}/></button></div>
           {([
             { key: 'website', id: 'inquiries-online', label: 'فروش آنلاین', text: 'درخواست‌های سایت', icon: Inbox },
             { key: 'direct', id: 'inquiries-direct', label: 'فروش حضوری و تلفنی', text: 'ثبت و پیگیری کارشناسان', icon: MessageSquare },
-            { key: 'other', id: 'inquiries-other', label: 'سایر کانال‌ها', text: 'فورزا، حسابداری و منابع دیگر', icon: Package },
-          ] as const).map(channel => <button key={channel.id} type="button" onClick={() => onNavigate(channel.id)} className="crm-channel-card">
-            <div className="crm-channel-icon"><channel.icon size={21} strokeWidth={1.8} /></div>
-            <div className="min-w-0 flex-1"><strong>{channel.label}</strong><p>{channel.text}</p><span className="crm-channel-count">{channelCounts ? toPersianDigits(channelCounts[channel.key] || 0) : '—'} <small>{channelCountError ? 'خطا در به‌روزرسانی' : 'نیازمند اقدام'}</small></span></div>
-            <ArrowLeft size={17} className="shrink-0 text-crm-ink-muted" />
+            { key: 'other', id: 'inquiries-other', label: 'سایر کانال‌ها', text: 'فورزا و منابع دیگر', icon: Package },
+          ] as const).map(channel => <button key={channel.id} type="button" className="crm-inbox-row" onClick={() => onNavigate(channel.id)}>
+            <channel.icon size={19} className="crm-inbox-row-icon"/>
+            <span className="crm-inbox-row-label"><strong>{channel.label}</strong><small>{channel.text}</small></span>
+            <span className="crm-inbox-row-count">{channelCountError ? '—' : channelCounts ? toPersianDigits(channelCounts[channel.key] ?? 0) : '…'}</span>
+            <ArrowLeft size={15} className="crm-inbox-chevron"/>
           </button>)}
-        </div>
-      </section>}
+          {channelCountError && <p className="crm-inbox-message" role="status">آمار درخواست‌ها در دسترس نیست.</p>}
+        </section>}
+        {canViewModule(session.effective, 'proformas') && <section className="crm-inbox-panel" aria-label="صف اسناد رسمی سپیدار">
+          <div className="crm-inbox-panel-heading"><h2><FileText size={19}/> کارتابل سپیدار</h2><button type="button" onClick={() => onOpenSepidarQueue ? onOpenSepidarQueue('') : onNavigate('sepidar-proforma-queue')}>مشاهده صف <ArrowLeft size={15}/></button></div>
+          {sepidarQueueError ? <p className="crm-inbox-message" role="status">آمار سپیدار در دسترس نیست؛ صف را بررسی کنید.</p> : sepidarQueueSummary?.configured === false ? <p className="crm-inbox-message">همگام‌سازی اسناد فعال نیست.</p> :
+            ([
+              {key:'needsReview',status:'needs_review',label:'بررسی سند رسمی',hint:'پیش‌فاکتور جدید'},
+              {key:'readyToSend',status:'ready_to_send',label:'ارسال به پنل مشتری',hint:'پیش‌فاکتور بررسی‌شده'},
+              {key:'revisionRequested',status:'revision_requested',label:'پیگیری اصلاح',hint:'درخواست مشتری'},
+              {key:'unmatched',status:'unmatched',label:'تطبیق پرونده مشتری',hint:'ارسال مسدود'},
+            ] as const).map(item=><button key={item.status} type="button" className="crm-inbox-row" onClick={()=>onOpenSepidarQueue ? onOpenSepidarQueue(item.status) : onNavigate('sepidar-proforma-queue')}>
+              <FileText size={18} className="crm-inbox-row-icon"/>
+              <span className="crm-inbox-row-label"><strong>{item.label}</strong><small>{item.hint}</small></span>
+              <span className="crm-inbox-row-count">{sepidarQueueSummary ? toPersianDigits(sepidarQueueSummary.stats[item.key]) : '…'}</span>
+              <ArrowLeft size={15} className="crm-inbox-chevron"/>
+            </button>)}
+          {canViewModule(session.effective, 'contacts') && <button type="button" className="crm-inbox-footer" onClick={()=>onNavigate('documents-center')}>آرشیو پیش‌فاکتورها، فاکتورها و برگشتی‌های رسمی <ArrowLeft size={14}/></button>}
+        </section>}
+      </div>
       <section className="crm-workspace-summary" aria-label="خلاصه کارهای باز">
         {([
           { id: 'inquiries', module: 'inquiries', label: 'استعلام باز', count: openInquiries.length, note: overdueInquiries.length ? `${toPersianDigits(overdueInquiries.length)} تأخیر` : '' },
@@ -356,6 +393,7 @@ export default function MyWorkspaceView({
               <button
                 type="button"
                 onClick={() => onNavigate('staff')}
+                disabled={!canViewModule(session.effective, 'staff')}
                 className="text-xs text-[#E56B1E] hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <span>میز ارجاع وظایف کارکنان</span>
@@ -446,7 +484,7 @@ export default function MyWorkspaceView({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onNavigate('staff')}
+                  onClick={() => onNavigate(canViewModule(session.effective,'staff')?'staff':'finance')}
                   className="text-xs text-[#E56B1E] hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <span>مشاهده همه</span>
@@ -499,7 +537,7 @@ export default function MyWorkspaceView({
           )}
 
           {/* Recent Open Inquiries */}
-          <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+          {canViewModule(session.effective,'inquiries')&&<div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between bg-crm-g50">
               <div className="flex items-center gap-2">
                 <Inbox className="w-4 h-4 text-[#E56B1E]" />
@@ -561,10 +599,10 @@ export default function MyWorkspaceView({
                 })
               )}
             </div>
-          </div>
+          </div>}
 
           {/* Pending Activities */}
-          <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+          {canViewModule(session.effective,'activities')&&<div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between bg-crm-g50">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-crm-warning" />
@@ -604,7 +642,7 @@ export default function MyWorkspaceView({
                 ))
               )}
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* Right Side Column: Operational Alerts & Data-Driven Insights */}
@@ -616,7 +654,7 @@ export default function MyWorkspaceView({
               <span>وضعیت عملیاتی واحدها</span>
             </h2>
             <div className="space-y-2 text-xs">
-              {canViewFinancials && (
+              {canViewFinancials && canViewModule(session.effective, 'finance') && (
                 <button
                   type="button"
                   onClick={() => onNavigate('finance')}
@@ -631,7 +669,7 @@ export default function MyWorkspaceView({
                   </span>
                 </button>
               )}
-              <button
+              {canViewModule(session.effective,'supply') && <button
                 type="button"
                 onClick={() => onNavigate('orders-supply')}
                 className="w-full p-3 rounded-lg border border-crm-g200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
@@ -643,8 +681,8 @@ export default function MyWorkspaceView({
                 <span className="font-bold tabular-nums text-crm-g900">
                   {toPersianDigits(shortageSupply.length)}
                 </span>
-              </button>
-              <button
+              </button>}
+              {canViewModule(session.effective,'shipping') && <button
                 type="button"
                 onClick={() => onNavigate('orders-shipping')}
                 className="w-full p-3 rounded-lg border border-crm-g200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
@@ -656,12 +694,12 @@ export default function MyWorkspaceView({
                 <span className="font-bold tabular-nums text-crm-g900">
                   {toPersianDigits(delayedShipments.length)}
                 </span>
-              </button>
+              </button>}
             </div>
           </div>
 
           {/* Data-Driven Smart Insights */}
-          <div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3">
+          {canViewModule(session.effective,'reports')&&<div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3">
             <h2 className="text-sm font-bold text-crm-g800 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[#E56B1E]" />
               <span>تحلیل هوشمند فروش و مشتریان</span>
@@ -704,7 +742,7 @@ export default function MyWorkspaceView({
                 </div>
               </div>
             )}
-          </div>
+          </div>}
         </div>
       </div>
       {/* Automated Cheque Due & Open Debt Alert Strip */}

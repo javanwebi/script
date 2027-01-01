@@ -26,7 +26,7 @@ import {
   SupplyRequestRecord,
   validateProformaStatusTransition,
 } from '../db.ts';
-import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
+import { filterRecordsByDataScope, hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
 import { orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 
 export function createFinanceSupplyRouter(): Router {
@@ -91,6 +91,9 @@ export function createFinanceSupplyRouter(): Router {
     const linkedProforma = linkedProformaId ? dbBeforePayment.proformas.find((p) => p.id === linkedProformaId) : undefined;
     const linkedInvoice = invoiceId ? dbBeforePayment.finalInvoices.find((invoice) => invoice.id === invoiceId) : undefined;
     const linkedCustomerId = contactId || linkedOrder?.contactId || linkedProforma?.contactId || linkedInvoice?.contactId;
+    if (!linkedCustomerId) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_CUSTOMER_REQUIRED', error: 'پرداخت باید به پرونده یک مشتری یا سند فروش معتبر متصل باشد.' });
+    }
     const linkedContact = linkedCustomerId
       ? dbBeforePayment.contacts.find((c) => c.id === linkedCustomerId)
       : undefined;
@@ -99,6 +102,12 @@ export function createFinanceSupplyRouter(): Router {
         (linkedProforma && linkedProforma.contactId !== linkedContact?.id) ||
         (linkedInvoice && linkedInvoice.contactId !== linkedContact?.id)) {
       return res.status(409).json({ ok: false, code: 'PAYMENT_DOCUMENT_LINK_INVALID', error: 'پیوند سند پرداخت با مشتری یکتا و معتبر نیست.' });
+    }
+    // The global authorization middleware validates order/proforma references from the request body.
+    // The linked customer is checked here because invoiceId is not a routable path parameter.
+    if ((contactId && !linkedContact) ||
+        (linkedContact && filterRecordsByDataScope(ctx, [linkedContact], dbBeforePayment).length === 0)) {
+      return res.status(404).json({ ok: false, code: 'PAYMENT_RECORD_NOT_FOUND', error: 'مشتری یا سند پرداخت در محدوده دسترسی شما نیست.' });
     }
     if (currency === undefined || currency === null || currency === '') {
       return res.status(400).json({ ok: false, code: 'PAYMENT_CURRENCY_REQUIRED', error: 'واحد پول پرداخت مشخص نیست؛ پیش از ثبت، ارز معتبر را انتخاب کنید.' });
@@ -517,7 +526,9 @@ export function createFinanceSupplyRouter(): Router {
     const { contactId, requestedAmount } = req.body || {};
     const db = crmRepo.read();
     const contact = db.contacts.find((c) => c.id === contactId);
-    if (!contact) return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+    if (!contact || filterRecordsByDataScope(req.staffAuth!, [contact], db).length === 0) {
+      return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+    }
 
     const accountingVerified = Boolean(db.accountingConfig?.baseUrl && db.accountingConfig?.lastSyncStatus === 'success');
     const creditLimit = Number(contact.paymentProfile?.creditLimit) || 0;
@@ -570,11 +581,15 @@ export function createFinanceSupplyRouter(): Router {
     const { contactId, orderId, proformaId, amount, currency = 'TOMAN', note } = req.body || {};
     const db = crmRepo.read();
     const contact = db.contacts.find((c) => c.id === contactId);
-    if (!contact) return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+    if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) {
+      return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+    }
 
     const relatedOrder=orderId?db.orders.find(o=>o.id===orderId):undefined;
     const relatedProforma=proformaId?db.proformas.find(p=>p.id===proformaId):undefined;
     if((!orderId&&!proformaId)||(orderId&&!relatedOrder)||(proformaId&&!relatedProforma)||
+      (relatedOrder&&filterRecordsByDataScope(ctx,[relatedOrder],db).length===0)||
+      (relatedProforma&&filterRecordsByDataScope(ctx,[relatedProforma],db).length===0)||
       (relatedOrder&&relatedOrder.contactId!==contact.id)||(relatedProforma&&relatedProforma.contactId!==contact.id)||
       (relatedOrder&&relatedProforma&&relatedOrder.proformaId!==relatedProforma.id)||
       (relatedOrder&&relatedOrder.currency!==currency)||(relatedProforma&&relatedProforma.currency!==currency)||
@@ -877,7 +892,7 @@ export function createFinanceSupplyRouter(): Router {
     if (nextStatus === 'available' && nextAvailable < Number(existingSupply.requestedQty)) return res.status(409).json({ ok: false, code: 'SUPPLY_AVAILABLE_QUANTITY_REQUIRED', error: 'برای اعلام موجودی، تعداد قابل‌دسترس باید نیاز سفارش را پوشش دهد.' });
     if (['reserved', 'ready_for_delivery'].includes(nextStatus) && nextReserved < Number(existingSupply.requestedQty)) return res.status(409).json({ ok: false, code: 'SUPPLY_RESERVATION_REQUIRED', error: 'برای رزرو یا آمادگی تحویل، رزرو کامل تعداد درخواستی الزامی است.' });
     if(['available','reserved','ready_for_delivery'].includes(nextStatus)){
-      const gate=await checkSepidarSale(db,{items:[{sku:existingSupply.sku}],resources:['stock']});
+      const gate=await checkSepidarSale(db,{items:[{sku:existingSupply.sku,quantity:nextStatus==='available'?nextAvailable:nextReserved}],resources:['stock']});
       if(!gate.ok)return res.status(409).json(gate);
     }
     const now = new Date().toISOString();

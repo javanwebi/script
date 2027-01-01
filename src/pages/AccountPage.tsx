@@ -1,6 +1,7 @@
 import { ParcelArt } from "../components/portal/ConsumerReferenceArt";
 import { PortalInquiries } from "../components/portal/PortalInquiries";
 import { SepidarPublishedProformas } from "../components/portal/SepidarPublishedProformas";
+import { SepidarSalesDocuments } from "../components/portal/SepidarSalesDocuments";
 import { PortalTools } from "../components/portal/PortalTools";
 import { PortalShell } from "../components/portal/PortalShell";
 import { PortalClub } from "../components/portal/PortalClub";
@@ -602,6 +603,7 @@ export const AccountPage: React.FC = () => {
               {activeTab === "orders_pricelist" && <section aria-label="فیلتر درخواست‌های پیش‌فاکتور" className="space-y-3"><h3 className="text-base font-black text-slate-900">درخواست‌ها و پیش‌فاکتورها</h3><CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} /></section>}
               {activeTab === "orders_pricelist" && <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />}
               {activeTab === "orders_pricelist" && <SepidarPublishedProformas />}
+              {activeTab === "orders_pricelist" && <SepidarSalesDocuments />}
               {activeTab === "orders_pricelist" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواستی با این وضعیت برای پیگیری یافت نشد.</p>}
 
             </div>

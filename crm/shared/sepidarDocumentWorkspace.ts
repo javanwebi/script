@@ -1,3 +1,4 @@
+import { inquiryChannelGroup } from "./inquiryChannels.ts";
 // Explicit source identity wins over imported identities. Ambiguity fails closed.
 export type SourceLink={contact_id:string;party:string};
 export type ImportedContact={contact_id:string;external_id?:string|null};
@@ -20,4 +21,54 @@ export function documentConversionLabel(row:{resource:string;linked_invoice_coun
  if(!row.invoice_resource_selected)return 'داده فاکتورها کامل نیست';
  if(Number(row.linked_invoice_count)>0)return 'فاکتور مرتبط ثبت شده';
  return 'فاکتور مرتبط یافت نشد';
+}
+
+// Accounting staff copy this exact reference from a CRM inquiry into the
+// Sepidyar quotation note. It is read back from the existing GET sync; never
+// guess the originating request from a customer's name, date or amount.
+export type DocumentInquiryOrigin = {
+  inquiryId: string;
+  inquiryCode: string;
+  channelGroup: 'website' | 'direct' | 'other';
+  referenceType?: 'website_proforma';
+};
+type OriginInquiry = { id: string; code: string; contactId?: string; channel?: string };
+type WebsiteIntake = { id: string; source?: string; contactId?: string; externalInquiryId?: string; externalId?: string; proformaSerial?: number };
+export function documentInquiryMarker(id: unknown, type: 'inquiry' | 'website_proforma' = 'inquiry'): string | null {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
+    ? '[CRM-' + (type==='website_proforma'?'PF':'REQ') + ':' + id + ']' : null;
+}
+export function createDocumentOriginResolver(inquiries: readonly OriginInquiry[], websiteIntakes: readonly WebsiteIntake[] = []) {
+  const index = new Map<string, { contactId?:string; origin:DocumentInquiryOrigin } | null>();
+  const add=(key:string,contactId:string|undefined,origin:DocumentInquiryOrigin)=>index.set(key,index.has(key)?null:{contactId,origin});
+  for (const row of inquiries) {
+    if (!documentInquiryMarker(row.id) || !row.code) continue;
+    add('REQ:'+row.id,row.contactId,{inquiryId:row.id,inquiryCode:row.code,channelGroup:inquiryChannelGroup(row.channel)});
+  }
+  // The website's intake is also represented as a website proforma in the CRM.
+  // Use its actual record ID, not the UI's synthetic website:... inbox row ID.
+  for(const row of websiteIntakes) {
+    if(row.source!=='website_sanatpish'||!documentInquiryMarker(row.id,'website_proforma'))continue;
+    const code=row.externalInquiryId||row.externalId||(row.proformaSerial!=null?'PF-'+row.proformaSerial:'');
+    if(!code)continue;
+    add('PF:'+row.id,row.contactId,{inquiryId:row.id,inquiryCode:code,channelGroup:'website',referenceType:'website_proforma'});
+  }
+  return (contactId: unknown, ...notes: unknown[]): DocumentInquiryOrigin | null => {
+    if (typeof contactId !== 'string' || !contactId) return null;
+    const ids = new Set<string>();
+    for (const note of notes) {
+      if (typeof note !== 'string') continue;
+      for (const match of note.matchAll(/\[CRM-(REQ|PF):([A-Za-z0-9_-]{1,128})\]/g)) ids.add(match[1]+':'+match[2]);
+    }
+    if (ids.size !== 1) return null;
+    const row = index.get([...ids][0]);
+    if (!row || row.contactId !== contactId) return null;
+    return row.origin;
+  };
+}
+export function documentOriginLabel(origin: DocumentInquiryOrigin | null | undefined): string {
+  if (!origin) return 'منشأ درخواست مشخص نشده';
+  const channel = origin.channelGroup === 'website' ? 'درخواست سایت'
+    : origin.channelGroup === 'direct' ? 'فروش حضوری و تلفنی' : 'سایر کانال‌ها';
+  return channel + ' · ' + origin.inquiryCode;
 }

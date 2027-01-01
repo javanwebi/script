@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { LayoutDashboard, Inbox, Users, ShoppingCart, FileText, Warehouse, BarChart2, Settings, ChevronDown, PanelRightClose, PanelRightOpen, MoreHorizontal, X, FolderOpen, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Inbox, Users, ShoppingCart, FileText, Warehouse, BarChart2, Settings, ChevronDown, PanelRightClose, PanelRightOpen, MoreHorizontal, X, FolderOpen, CreditCard, MessageSquare, Truck, Package, Activity, type LucideIcon } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
 import { type EffectiveAuthInfo } from '../types';
-import { visibleWorkspaceGroups, type WorkspaceRoute } from '../navigation';
+import { visibleWorkspaceGroups, workspaceGroupFor, mobileWorkspaceRoutes, type WorkspaceRoute } from '../navigation';
 
 interface SidebarProps {
   isExpanded: boolean;
@@ -17,18 +17,18 @@ interface SidebarProps {
   inquiriesBadgeCount?: number;
   approvalsBadgeCount?: number;
 }
-const groupIcons: Record<string, LucideIcon> = { daily: LayoutDashboard, sales: Inbox, documents: FileText, customers: Users, logistics: Warehouse, management: BarChart2, settings: Settings };
-const primary = [
-  { id: 'workspace', label: 'میزکار', icon: LayoutDashboard },
-  { id: 'inquiries', label: 'فروش', icon: Inbox },
-  { id: 'contacts', label: 'مشتریان', icon: Users },
-  { id: 'orders', label: 'سفارش‌ها', icon: ShoppingCart },
-];
+const groupIcons: Record<string, LucideIcon> = { daily: LayoutDashboard, sales: Inbox, documents: FileText, customers: Users, logistics: Warehouse, management: BarChart2, settings: Settings, finance: CreditCard, communications: MessageSquare };
+const primaryMeta:Record<string,{label:string;icon:LucideIcon}> = {
+ workspace:{label:'میزکار',icon:LayoutDashboard},inquiries:{label:'فروش',icon:Inbox},contacts:{label:'مشتریان',icon:Users},orders:{label:'سفارش',icon:ShoppingCart},
+ 'warehouse-ops':{label:'انبار',icon:Warehouse},'orders-shipping':{label:'ارسال',icon:Truck},finance:{label:'مالی',icon:CreditCard},
+ 'orders-supply':{label:'تأمین',icon:Package},activities:{label:'پیگیری',icon:Activity},'analytics-dashboard':{label:'گزارش',icon:BarChart2},
+ 'settings-system':{label:'تنظیمات',icon:Settings},staff:{label:'کارکنان',icon:Users}
+};
 export default function Sidebar(props: SidebarProps) {
   const { isExpanded, onToggleExpand, activeItem, onSelectItem, effectiveAuth } = props;
   const groups = visibleWorkspaceGroups(effectiveAuth);
-  const routes = groups.flatMap(group => group.routes);
-  const activeGroup = groups.find(group => group.routes.some(route => route.id === activeItem))?.id;
+  
+  const activeGroup = workspaceGroupFor(activeItem)?.id;
   const [openGroups, setOpenGroups] = useState<string[]>(['daily']);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -57,7 +57,7 @@ export default function Sidebar(props: SidebarProps) {
     } as Record<string, number | undefined>)[id] || 0;
   }
   function routeButton(route: WorkspaceRoute, mobile = false) {
-    const selected = activeItem === route.id;
+    const selected = activeItem === route.id || (route.id==='settings-system'&&activeItem.startsWith('settings-')&&!groups.some(g=>g.routes.some(r=>r.id===activeItem)));
     const count = badge(route.id);
     return <li key={route.id}>
       <button type="button" onClick={() => choose(route.id)} aria-current={selected ? 'page' : undefined}
@@ -69,8 +69,8 @@ export default function Sidebar(props: SidebarProps) {
       </button>
     </li>;
   }
-  const mobilePrimary = primary.filter(item => routes.some(route => route.id === item.id));
-  const primaryActive = (id: string) => id === activeItem || (id === 'inquiries' && activeItem.startsWith('inquiries-'));
+  const mobilePrimary = mobileWorkspaceRoutes(effectiveAuth).map(id=>({id,...primaryMeta[id]}));
+  const primaryActive = (id: string) => id === activeItem || (id === 'inquiries' && activeItem.startsWith('inquiries-')) || (id==='finance'&&activeItem.startsWith('finance-')) || (id==='settings-system'&&activeItem.startsWith('settings-'));
   const moreActive = !mobilePrimary.some(item => primaryActive(item.id));
 
   return <>
@@ -118,8 +118,8 @@ export default function Sidebar(props: SidebarProps) {
         </ul>
       </nav>
       <Dialog.Portal>
-        <Dialog.Overlay className="md:hidden fixed inset-0 z-50 bg-[#23262c]/55" />
-        <Dialog.Content dir="rtl" className="md:hidden fixed bottom-0 inset-x-0 z-[51] bg-white max-h-[85dvh] rounded-t-3xl flex flex-col outline-none" aria-describedby={undefined}>
+        <Dialog.Overlay className="md:hidden fixed inset-0 z-50 bg-[#35373a]/65" />
+        <Dialog.Content dir="rtl" className="md:hidden fixed bottom-0 inset-x-0 z-[51] bg-crm-surface max-h-[85dvh] rounded-t-3xl flex flex-col outline-none" aria-describedby={undefined}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-crm-line">
             <Dialog.Title className="text-lg font-extrabold text-crm-ink-strong">همه بخش‌ها</Dialog.Title>
             <Dialog.Close aria-label="بستن منو" className="h-10 w-10 flex items-center justify-center rounded-xl bg-crm-canvas"><X size={20} /></Dialog.Close>

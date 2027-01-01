@@ -425,7 +425,7 @@ test('imports all seven live-verified reference resources into typed relational 
   assert.equal(await resolveSepidyarV1ContactPartyRef(client,'f'.repeat(64),contact.id),null);
   assert.equal(await resolveSepidyarV1ContactPartyRef(client,config.sourceBinding,'missing-contact'),null);
   for(const [resource,expected] of [['partyPhones','11'],['partyAddresses','12']]){
-   const page=await readSepidyarV1ReferencePage(client,{resource,sourceBinding:config.sourceBinding,pageSize:50,offset:0,partyRef});
+   const page=await readSepidyarV1ReferencePage(client,{resource,sourceBinding:config.sourceBinding,generation:config.generation,pageSize:50,offset:0,partyRef});
    assert.equal(page.total,1);
    assert.deepEqual(page.records.map(row=>String(row.external_id)),[expected]);
    assert.ok(page.records.every(row=>String(row.party_ref)==='501'));

@@ -131,7 +131,7 @@ export default function CustomerDetailDrawer({
     setAddress(contact.address || '');
     setFieldOfActivity(contact.fieldOfActivity || '');
     setOwner(contact.owner || 'مدیر سیستم');
-    setPriceListId(contact.priceListId || priceLists[0]?.id);
+    setPriceListId(contact.priceListId || '');
     setPaymentProfile({
       ...DEFAULT_PAYMENT,
       ...(contact.paymentProfile || {}),
@@ -399,7 +399,7 @@ export default function CustomerDetailDrawer({
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {priceLists.map((pl) => {
+                  {priceLists.filter(pl=>pl.isActive).map((pl) => {
                     const isSelected = priceListId === pl.id;
                     return (
                       <button
@@ -892,7 +892,7 @@ export default function CustomerDetailDrawer({
                                   className="py-2 px-2.5 font-mono tabular-nums text-left font-bold text-[#CC5C15]"
                                   dir="ltr"
                                 >
-                                  {toPersianDigits(formatIRR(it.customerPrice))}
+                                  {it.priceAvailable&&Number(it.customerPrice)>0?toPersianDigits(formatIRR(it.customerPrice)):'قیمت گرید ثبت نشده'}
                                 </td>
                               </tr>
                             ))}

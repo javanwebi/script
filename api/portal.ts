@@ -13,6 +13,7 @@ import { smsConfigured, sendVerificationCode } from "./sms";
 import { BRANDS } from "../src/data/brands";
 import { BUSINESS_TYPES } from "../src/data/iranLocations";
 import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
+import { loadCustomerPortalSepidarSalesDocuments } from '../server/db/customerPortalSepidarSalesDocumentsApi';
 
 type Row = Record<string, any>;
 interface Database {
@@ -489,6 +490,13 @@ export default async function handler(
       const requestedView = new URL(req.url || '/', 'https://portal.local').searchParams.get('view');
       if (requestedView === 'sepidar-proformas') {
         const published = await loadCustomerPortalSepidarProformas(auth, { sql: postgresDatabase() });
+        return send(published.status, published.body);
+      }
+      if (requestedView === 'sepidar-sales-documents') {
+        const query = new URL(req.url || '/', 'https://portal.local').searchParams;
+        const published = await loadCustomerPortalSepidarSalesDocuments(auth, {
+          page: query.get('page'), pageSize: query.get('pageSize'),
+        }, { sql: postgresDatabase() });
         return send(published.status, published.body);
       }
       // Warehouse identities are intentionally isolated from the customer/admin portal.

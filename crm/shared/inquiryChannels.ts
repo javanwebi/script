@@ -13,3 +13,8 @@ export function inquiryChannelGroup(channel: unknown): InquiryChannelGroup {
 export function matchesInquiryChannelGroup(channel: unknown, group: InquiryChannelGroup): boolean {
   return inquiryChannelGroup(channel) === group;
 }
+
+/** Website-origin requests can only be created by the verified website intake adapter. */
+export function isVerifiedWebsiteInquiryChannel(channel: unknown): boolean {
+  return channel === 'website_sanatpish';
+}

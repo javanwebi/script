@@ -26,6 +26,7 @@ import { SettingsTabId } from './types';
 import { CrmBootstrapData, CrmSettingsLists } from '../../types';
 import { toPersianDigits, formatIRR, getTodayJalaliString } from '../../utils/persian';
 import { crmApi } from '../../services/crmApi';
+import { canAct, canViewModule, canViewSettingsTab } from '../../navigation';
 
 interface SettingsGeneralPanelsProps {
   activeTab: SettingsTabId;
@@ -192,11 +193,6 @@ export default function SettingsGeneralPanels({
   );
   const [newUnitName, setNewUnitName] = useState('');
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [quickSku, setQuickSku] = useState('');
-  const [quickName, setQuickName] = useState('');
-  const [quickCategory, setQuickCategory] = useState('قطعات سرامیکی');
-  const [quickUnit, setQuickUnit] = useState('عدد');
-  const [quickPrice, setQuickPrice] = useState('');
 
   // --- 8. Notes ---
   const [noteTemplates, setNoteTemplates] = useState<NonNullable<CrmSettingsLists['noteTemplates']>>(
@@ -238,6 +234,15 @@ export default function SettingsGeneralPanels({
   // --- 10. Audit Logs ---
   const [auditSearch, setAuditSearch] = useState('');
   const [auditSubTab, setAuditSubTab] = useState<'system' | 'api'>('system');
+  const canViewSystemAudit = canViewModule(session?.effective, 'staff');
+  const canViewApiAudit = canViewModule(session?.effective, 'integrations');
+  const canViewPaymentSettings = canViewSettingsTab(session?.effective, 'payment');
+  const canEditPaymentSettings = canAct(session?.effective, 'finance', 'edit');
+  useEffect(() => {
+    if (activeTab !== 'auditLogs') return;
+    if (!canViewSystemAudit && canViewApiAudit) setAuditSubTab('api');
+    else if (canViewSystemAudit) setAuditSubTab('system');
+  }, [activeTab, canViewSystemAudit, canViewApiAudit]);
 
   // --- 11. Server Integrations ---
   const [siteBaseUrl, setSiteBaseUrl] = useState(bootstrap?.sanatpishConfig?.baseUrl || 'https://sanatpish.com');
@@ -680,37 +685,6 @@ export default function SettingsGeneralPanels({
     );
   };
 
-  // --- Handlers: Products & Services ---
-  const handleQuickAddCatalogItem = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!quickSku.trim() || !quickName.trim()) {
-      onShowToast?.('کد کالا (SKU) و نام محصول الزامی است.', 'error');
-      return;
-    }
-    try {
-      const priceVal = Number(quickPrice) || 0;
-      await crmApi.createPriceListItem({
-        sku: quickSku.trim(),
-        title: quickName.trim(),
-        category: quickCategory,
-        unit: quickUnit,
-        basePrice: priceVal,
-        prices: {
-          'pl-a': priceVal,
-        },
-        stockQuantity: 100,
-        isActive: true,
-      });
-      setQuickSku('');
-      setQuickName('');
-      setQuickPrice('');
-      await onRefreshBootstrap?.();
-      onShowToast?.('محصول جدید به کاتالوگ و لیست قیمت اضافه شد.');
-    } catch (err: any) {
-      onShowToast?.(err?.message || 'خطا در افزودن محصول', 'error');
-    }
-  };
-
   // --- Handlers: Notes ---
   const handleAddNoteTemplate = async (e: FormEvent) => {
     e.preventDefault();
@@ -896,6 +870,7 @@ export default function SettingsGeneralPanels({
               </div>
               <button
                 type="submit"
+                disabled={!canEditPaymentSettings}
                 className="w-full py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
               >
                 ثبت تیکت در سیستم
@@ -1710,63 +1685,10 @@ export default function SettingsGeneralPanels({
             </div>
           </div>
 
-          <form
-            onSubmit={handleQuickAddCatalogItem}
-            className="bg-white rounded-xl border border-crm-g200 p-4 grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end"
-          >
-            <div>
-              <label className="block text-[11px] text-crm-g600 mb-1">کد فنی کالا (SKU)</label>
-              <input
-                type="text"
-                dir="ltr"
-                value={quickSku}
-                onChange={(e) => setQuickSku(e.target.value)}
-                placeholder="SP-901"
-                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-[11px] text-crm-g600 mb-1">نام رسمی محصول</label>
-              <input
-                type="text"
-                value={quickName}
-                onChange={(e) => setQuickName(e.target.value)}
-                placeholder="مثلاً: غلتک سرامیکی آلومینا قطر ۵۰"
-                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-crm-g600 mb-1">واحد</label>
-              <select
-                value={quickUnit}
-                onChange={(e) => setQuickUnit(e.target.value)}
-                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
-              >
-                {productUnits.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] text-crm-g600 mb-1">قیمت پایه (ریال)</label>
-              <input
-                type="number"
-                dir="ltr"
-                value={quickPrice}
-                onChange={(e) => setQuickPrice(e.target.value)}
-                placeholder="12500000"
-                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
-              />
-            </div>
-            <button
-              type="submit"
-              className="py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
-            >
-              ثبت سریع کالا
-            </button>
-          </form>
+          <div className="rounded-xl border border-crm-g200 bg-crm-g50 p-4 text-sm leading-7 text-crm-g700">
+            <strong className="block text-crm-g900">کاتالوگ کالا از سپیدار V1 مدیریت می‌شود.</strong>
+            افزودن کالا، تغییر مشخصات مرجع یا ثبت موجودی از تنظیمات CRM مجاز نیست. برای مشاهده کالاهای مرجع، موجودی رسمی و قیمت‌های داخلی A تا E از بخش «کالا و لیست قیمت» استفاده کنید. قیمت پایه به‌صورت خودکار به گریدها تبدیل نمی‌شود.
+          </div>
         </div>
       )}
 
@@ -2113,7 +2035,7 @@ export default function SettingsGeneralPanels({
       )}
 
       {/* 10. تنظیمات پرداخت (Payment Settings) */}
-      {activeTab === 'payment' && (
+      {activeTab === 'payment' && canViewPaymentSettings && (
         <div className="max-w-5xl mx-auto space-y-6">
           <div className="border-b border-crm-g200 pb-3">
             <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
@@ -2128,11 +2050,13 @@ export default function SettingsGeneralPanels({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <form onSubmit={handleAddBankAccount} className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
               <h3 className="font-bold text-crm-g800">افزودن حساب بانکی رسمی (جهت درج در پیش‌فاکتور)</h3>
+              {!canEditPaymentSettings && <p className="text-xs text-crm-warning">دسترسی شما فقط مشاهده تنظیمات مالی است؛ برای تغییر به مجوز ویرایش مالی نیاز دارید.</p>}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[11px] text-crm-g600 mb-1">نام بانک</label>
                   <input
                     type="text"
+                    disabled={!canEditPaymentSettings}
                     value={newBankName}
                     onChange={(e) => setNewBankName(e.target.value)}
                     placeholder="مثلاً: بانک ملت / سامان"
@@ -2143,6 +2067,7 @@ export default function SettingsGeneralPanels({
                   <label className="block text-[11px] text-crm-g600 mb-1">نام صاحب حساب</label>
                   <input
                     type="text"
+                    disabled={!canEditPaymentSettings}
                     value={newAccountOwner}
                     onChange={(e) => setNewAccountOwner(e.target.value)}
                     className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
@@ -2153,6 +2078,7 @@ export default function SettingsGeneralPanels({
                 <label className="block text-[11px] text-crm-g600 mb-1">شماره شبا (IR)</label>
                 <input
                   type="text"
+                  disabled={!canEditPaymentSettings}
                   dir="ltr"
                   value={newSheba}
                   onChange={(e) => setNewSheba(e.target.value)}
@@ -2164,6 +2090,7 @@ export default function SettingsGeneralPanels({
                 <label className="block text-[11px] text-crm-g600 mb-1">شماره کارت</label>
                 <input
                   type="text"
+                  disabled={!canEditPaymentSettings}
                   dir="ltr"
                   value={newCardNumber}
                   onChange={(e) => setNewCardNumber(e.target.value)}
@@ -2184,6 +2111,7 @@ export default function SettingsGeneralPanels({
               <div>
                 <label className="block text-[11px] text-crm-g600 mb-1">سرویس‌دهنده درگاه پرداخت اینترنتی</label>
                 <select
+                  disabled={!canEditPaymentSettings}
                   value={paymentSettings.onlineGatewayProvider}
                   onChange={(e) =>
                     setPaymentSettings({ ...paymentSettings, onlineGatewayProvider: e.target.value as any })
@@ -2202,6 +2130,7 @@ export default function SettingsGeneralPanels({
                   <label className="block text-[11px] text-crm-g600 mb-1">کد پذیرنده (Merchant ID)</label>
                   <input
                     type="text"
+                    disabled={!canEditPaymentSettings}
                     dir="ltr"
                     value={paymentSettings.merchantIdMasked}
                     onChange={(e) => setPaymentSettings({ ...paymentSettings, merchantIdMasked: e.target.value })}
@@ -2212,6 +2141,7 @@ export default function SettingsGeneralPanels({
                   <label className="block text-[11px] text-crm-g600 mb-1">مهلت تسویه اعتباری پیش‌فرض (روز)</label>
                   <input
                     type="number"
+                    disabled={!canEditPaymentSettings}
                     value={paymentSettings.defaultCreditDays}
                     onChange={(e) =>
                       setPaymentSettings({ ...paymentSettings, defaultCreditDays: Number(e.target.value) || 30 })
@@ -2223,6 +2153,7 @@ export default function SettingsGeneralPanels({
               <label className="flex items-center gap-2 pt-1 cursor-pointer">
                 <input
                   type="checkbox"
+                  disabled={!canEditPaymentSettings}
                   checked={paymentSettings.requireSayadVerificationForCheques}
                   onChange={(e) =>
                     setPaymentSettings({
@@ -2238,6 +2169,7 @@ export default function SettingsGeneralPanels({
               </label>
               <button
                 type="button"
+                disabled={!canEditPaymentSettings}
                 onClick={() => persistLists({ paymentSettings }, 'تنظیمات پرداخت و سیاست مالی ذخیره شد.')}
                 className="w-full py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
               >
@@ -2263,6 +2195,7 @@ export default function SettingsGeneralPanels({
                   </div>
                   <button
                     type="button"
+                    disabled={!canEditPaymentSettings}
                     onClick={async () => {
                       const next = {
                         ...paymentSettings,
@@ -2283,7 +2216,7 @@ export default function SettingsGeneralPanels({
       )}
 
       {/* 11. سوابق (Audit Logs) */}
-      {activeTab === 'auditLogs' && (
+      {activeTab === 'auditLogs' && (canViewSystemAudit || canViewApiAudit) && (
         <div className="max-w-5xl mx-auto space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-crm-g200 pb-3 gap-3">
             <div>
@@ -2296,7 +2229,7 @@ export default function SettingsGeneralPanels({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button
+              {canViewSystemAudit && <button
                 type="button"
                 onClick={() => setAuditSubTab('system')}
                 className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
@@ -2304,8 +2237,8 @@ export default function SettingsGeneralPanels({
                 }`}
               >
                 سوابق عملیات کاربران ({toPersianDigits(bootstrap?.auditLogs?.length || 0)})
-              </button>
-              <button
+              </button>}
+              {canViewApiAudit && <button
                 type="button"
                 onClick={() => setAuditSubTab('api')}
                 className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
@@ -2313,7 +2246,7 @@ export default function SettingsGeneralPanels({
                 }`}
               >
                 لاگ تبادل سرور و API ({toPersianDigits(bootstrap?.apiAuditLogs?.length || 0)})
-              </button>
+              </button>}
             </div>
           </div>
 

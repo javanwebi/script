@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { AuthenticatedSession, CrmBootstrapData } from '../types';
 import { crmApi } from '../services/crmApi';
-import { canViewModule } from '../navigation';
+import { canAct, canViewModule } from '../navigation';
 import { formatPersianNumber, toPersianDigits } from '../utils/persian';
 
 interface OrdersShippingViewProps {
@@ -111,10 +111,19 @@ export default function OrdersShippingView({
       !allOrders.some((o: any) => o.proformaId === p.id)
   );
 
-  const canIssueInvoice =
-    session.effective.isSuperAdmin || session.effective.commercialLimits.canIssueFinalInvoice;
+  const canCreateOrders = canAct(session.effective, 'orders', 'create');
+  const canCreateSupply = canAct(session.effective, 'supply', 'create');
+  const canEditSupply = canAct(session.effective, 'supply', 'edit');
+  const canCreateShipping = canAct(session.effective, 'shipping', 'create');
+  const canEditShipping = canAct(session.effective, 'shipping', 'edit');
+  const canCreateReturns = canAct(session.effective, 'returns', 'create');
+  const canEditReturns = canAct(session.effective, 'returns', 'edit');
+  const canIssueInvoice = session.effective.isSuperAdmin ||
+    session.effective.commercialLimits.canIssueFinalInvoice ||
+    canAct(session.effective, 'invoices', 'issue_final_invoice');
 
   const handleCreateOrderFromProforma = async (proformaId: string) => {
+    if (!canCreateOrders) return;
     setBusyId(proformaId);
     setNotice(null);
     try {
@@ -129,6 +138,7 @@ export default function OrdersShippingView({
   };
 
   const handleIssueInvoice = async (orderId: string, includeStamp: boolean) => {
+    if (!canIssueInvoice) return;
     setBusyId(orderId);
     setNotice(null);
     try {
@@ -146,6 +156,7 @@ export default function OrdersShippingView({
   };
 
   const handleCreateSupply = async (e: React.FormEvent) => {
+    if (!canCreateSupply) return;
     e.preventDefault();
     try {
       const order = allOrders.find((item: any) => item.id === supOrderId);
@@ -177,6 +188,7 @@ export default function OrdersShippingView({
   };
 
   const handleUpdateSupplyStatus = async (id: string, status: string) => {
+    if (!canEditSupply) return;
     setBusyId(id);
     try {
       await crmApi.updateSupplyRequest(id, { status });
@@ -189,6 +201,7 @@ export default function OrdersShippingView({
   };
 
   const handleCreateShipment = async (e: React.FormEvent) => {
+    if (!canCreateShipping) return;
     e.preventDefault();
     if (!shipOrderId) {
       setNotice({ type: 'err', text: 'انتخاب سفارش الزامی است.' });
@@ -233,6 +246,7 @@ export default function OrdersShippingView({
   };
 
   const handleUpdateShipment = async (id: string, status: string) => {
+    if (!canEditShipping) return;
     const delayReason = status === 'delayed' ? window.prompt('علت تأخیر را ثبت کنید')?.trim() : undefined;
     if (status === 'delayed' && !delayReason) {
       setNotice({ type: 'err', text: 'ثبت علت تأخیر الزامی است.' });
@@ -255,6 +269,7 @@ export default function OrdersShippingView({
   };
 
   const handleCreateReturn = async (e: React.FormEvent) => {
+    if (!canCreateReturns) return;
     e.preventDefault();
     const ord = allOrders.find((o: any) => o.id === retOrderId);
     if (!ord) { setNotice({ type: 'err', text: 'سفارش مرتبط را انتخاب کنید.' }); return; }
@@ -273,6 +288,7 @@ export default function OrdersShippingView({
   };
 
   const handleUpdateReturn = async (id:string,status:string,resolution?:string,technicalInspectionNote?:string) => {
+    if (!canEditReturns) return;
     setBusyId(id);
     try {
       await crmApi.updateReturn(id,{status,...(resolution?{resolution}:{}),...(technicalInspectionNote?{technicalInspectionNote}:{})});
@@ -338,7 +354,7 @@ export default function OrdersShippingView({
       {/* TAB 1: ORDERS */}
       {tab === 'orders' && (
         <div className="space-y-4">
-          {approvedProformasWithoutOrder.length > 0 && (
+          {approvedProformasWithoutOrder.length > 0 && canCreateOrders && (
             <div className="bg-crm-brand-soft border border-crm-brand-line rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-crm-brand-hover font-semibold">
                 {toPersianDigits(approvedProformasWithoutOrder.length)} پیش‌فاکتور تاییدشده آماده تبدیل به سفارش هستند:
@@ -472,7 +488,7 @@ export default function OrdersShippingView({
       {tab === 'supply' && (
         <div className="space-y-3">
           <SepidarOperationalPanel resource="stock" />
-          <div className="flex justify-end">
+          {canCreateSupply && <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowSupplyModal(true)}
@@ -481,7 +497,7 @@ export default function OrdersShippingView({
               <Plus className="w-4 h-4" />
               <span>ثبت درخواست بررسی موجودی / تأمین</span>
             </button>
-          </div>
+          </div>}
           <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
@@ -518,7 +534,7 @@ export default function OrdersShippingView({
                       <td className="py-3 px-3">
                         <select
                           value={s.status}
-                          disabled={busyId === s.id}
+                          disabled={busyId === s.id || !canEditSupply}
                           onChange={(e) => handleUpdateSupplyStatus(s.id, e.target.value)}
                           className="px-2 py-1 border border-crm-g200 rounded text-xs bg-white"
                         >
@@ -541,7 +557,7 @@ export default function OrdersShippingView({
       {/* TAB 3: SHIPPING */}
       {tab === 'shipping' && (
         <div className="space-y-3">
-          <div className="flex justify-end">
+          {canCreateShipping && <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowShipModal(true)}
@@ -550,7 +566,7 @@ export default function OrdersShippingView({
               <Plus className="w-4 h-4" />
               <span>ثبت مرسوله / ارسال سفارش</span>
             </button>
-          </div>
+          </div>}
           <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
@@ -602,7 +618,7 @@ export default function OrdersShippingView({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <select
                             value={sh.status}
-                            disabled={busyId === sh.id}
+                            disabled={busyId === sh.id || !canEditShipping}
                             onChange={(e) => handleUpdateShipment(sh.id, e.target.value)}
                             className="px-2 py-1 border border-crm-g200 rounded text-xs bg-white"
                           >
@@ -641,7 +657,7 @@ export default function OrdersShippingView({
       {/* TAB 4: RETURNS */}
       {tab === 'returns' && (
         <div className="space-y-3">
-          <div className="flex justify-end">
+          {canCreateReturns && <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowReturnModal(true)}
@@ -650,7 +666,7 @@ export default function OrdersShippingView({
               <Plus className="w-4 h-4" />
               <span>ثبت درخواست لغو / مرجوعی</span>
             </button>
-          </div>
+          </div>}
           <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
@@ -690,7 +706,7 @@ export default function OrdersShippingView({
                       <td className="py-3 px-3">
                         <select
                           value={rt.status}
-                          disabled={busyId === rt.id}
+                          disabled={busyId === rt.id || !canEditReturns}
                           onChange={(e) => handleUpdateReturn(rt.id,e.target.value,e.target.value==='rejected'?'rejected':undefined,returnReceiptNotes[rt.id])}
                           className="px-2 py-1 border border-crm-g200 rounded text-xs bg-white"
                         >
@@ -702,7 +718,7 @@ export default function OrdersShippingView({
                         </select>
                         {rt.quantityApplied===undefined&&['partial_return','full_return','exchange'].includes(rt.type)&&<div className="text-[11px] text-crm-warning mt-1">درخواست قدیمی؛ نیازمند تطبیق دستی</div>}
                         {!['completed','rejected'].includes(rt.status)&&<div className="mt-2 space-y-2">
-                          <select aria-label="نتیجه رسیدگی مرجوعی" value={rt.resolution||'pending'} disabled={busyId===rt.id}
+                          <select aria-label="نتیجه رسیدگی مرجوعی" value={rt.resolution||'pending'} disabled={busyId===rt.id || !canEditReturns}
                             onChange={e=>handleUpdateReturn(rt.id,rt.status,e.target.value)}
                             className="block w-full px-2 py-1 border border-crm-g200 rounded text-xs">
                             <option value="pending">نتیجه رسیدگی مشخص نشده</option><option value="exchange">تعویض کالا</option>
@@ -710,7 +726,7 @@ export default function OrdersShippingView({
                           </select>
                           {rt.status==='approved'&&['partial_return','full_return','exchange'].includes(rt.type)&&
                             <input aria-label="توضیحات دریافت کالای برگشتی" placeholder="شرح دریافت و بررسی کالای برگشتی" value={returnReceiptNotes[rt.id]??rt.technicalInspectionNote??''}
-                              onChange={e=>setReturnReceiptNotes(old=>({...old,[rt.id]:e.target.value}))} className="w-full px-2 py-1 border rounded text-xs"/>}
+                              onChange={e=>setReturnReceiptNotes(old=>({...old,[rt.id]:e.target.value}))} disabled={!canEditReturns} className="w-full px-2 py-1 border rounded text-xs"/>}
                         </div>}
                       </td>
                     </tr>
@@ -912,7 +928,7 @@ export default function OrdersShippingView({
       )}
 
       {/* Supply Modal */}
-      {showSupplyModal && (
+      {showSupplyModal && canCreateSupply && (
         <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
             <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
@@ -973,7 +989,7 @@ export default function OrdersShippingView({
       )}
 
       {/* Shipment Modal */}
-      {showShipModal && (
+      {showShipModal && canCreateShipping && (
         <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-lg overflow-hidden">
             <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
@@ -1095,7 +1111,7 @@ export default function OrdersShippingView({
       )}
 
       {/* Return Modal */}
-      {showReturnModal && (
+      {showReturnModal && canCreateReturns && (
         <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
             <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">

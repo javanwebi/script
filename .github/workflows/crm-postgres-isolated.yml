@@ -175,10 +175,11 @@ jobs:
             psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0022_crm_contact_archiving.sql
             psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0023_crm_contact_source_description.sql
           done
-      - name: Apply stable inventory source binding defaults (0024)
+      - name: Apply stable inventory source binding defaults (0024) and official stock commitments (0025)
         run: |
           for database in sanatpish_crm sanatpish_crm_website_recovery sanatpish_crm_roundtrip; do
             psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0024_crm_inventory_source_binding_defaults.sql
+            psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0025_crm_official_stock_commitments.sql
           done
 
       - name: Verify relational Sepidyar proforma delivery workflow schema

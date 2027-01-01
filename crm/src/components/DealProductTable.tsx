@@ -17,14 +17,6 @@ export interface ProductTableRow {
   sku?: string;
 }
 
-export const PRODUCT_CATALOG_ITEMS: {
-  title: string;
-  code: string;
-  price: number;
-  unit: string;
-  description: string;
-}[] = [];
-
 export function calculateRowFinalPrice(row: ProductTableRow): number {
   const qty = Number(row.quantity) || 0;
   const unitP = Number(row.unitPrice) || 0;
@@ -78,10 +70,8 @@ export default function DealProductTable({
   const normalizedCatalog = React.useMemo(() => {
     if (catalogItems && catalogItems.length > 0) {
       return catalogItems.map((it) => {
-        const gradePrice =
-          activePriceList && it.prices?.[activePriceList.id] !== undefined
-            ? it.prices[activePriceList.id]
-            : it.basePrice;
+        const rawGradePrice=activePriceList?it.prices?.[activePriceList.id]:undefined;
+        const gradePrice=rawGradePrice!==undefined&&Number.isFinite(Number(rawGradePrice))&&Number(rawGradePrice)>0?Number(rawGradePrice):0;
         return {
           title: it.title,
           code: it.sku,
@@ -93,11 +83,7 @@ export default function DealProductTable({
         };
       });
     }
-    return PRODUCT_CATALOG_ITEMS.map((it) => ({
-      ...it,
-      basePrice: it.price,
-      stockQuantity: undefined as number | undefined,
-    }));
+    return [];
   }, [catalogItems, activePriceList]);
 
   const handleUpdateRow = (id: string, updates: Partial<ProductTableRow>) => {

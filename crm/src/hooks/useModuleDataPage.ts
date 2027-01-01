@@ -65,6 +65,13 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
       filters,
     }, controller.signal).then((response) => {
       if (controller.signal.aborted || getAuthToken() !== sessionToken) return;
+      // A malformed page is an error, not an empty authoritative result.
+      // Never let undefined pagination counts reach the formatting UI.
+      if (!Array.isArray(response.data) || !Number.isSafeInteger(response.total) || response.total < 0
+        || !Number.isSafeInteger(response.totalPages) || response.totalPages < 0
+        || typeof response.version !== 'string') {
+        throw new Error('پاسخ صفحه‌بندی معتبر نیست؛ دوباره تلاش کنید.');
+      }
       setResult({ module: config.module, data: response.data, total: response.total, totalPages: Math.max(1, response.totalPages), version: response.version });
     }).catch((cause: any) => {
       if (controller.signal.aborted || cause?.name === 'AbortError') return;
