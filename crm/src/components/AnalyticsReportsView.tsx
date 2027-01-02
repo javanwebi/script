@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { crmApi } from '../services/crmApi';
 import {
   TrendingUp,
   DollarSign,
@@ -42,6 +43,9 @@ interface AnalyticsReportsViewProps {
   stages: Stage[];
   staffUsers?: any[];
   activities?: any[];
+  orders?: any[];
+  returns?: any[];
+  shipments?: any[];
   onBackToDeals?: () => void;
   onOpenDeal?: (deal: Deal) => void;
 }
@@ -52,7 +56,8 @@ type BuiltInReportTab =
   | 'sources'
   | 'team'
   | 'activities'
-  | 'products';
+  | 'products'
+  | 'operations';
 
 export default function AnalyticsReportsView({
   deals,
@@ -60,11 +65,44 @@ export default function AnalyticsReportsView({
   stages,
   staffUsers = [],
   activities = [],
+  orders = [],
+  returns = [],
+  shipments = [],
   onBackToDeals,
   onOpenDeal,
 }: AnalyticsReportsViewProps) {
   // Navigation Tabs State
   const [activeTab, setActiveTab] = useState<string>('funnel');
+  const [sepidarQueueStats,setSepidarQueueStats]=useState<any|null>(null);
+  const [sepidarQueueReportError,setSepidarQueueReportError]=useState('');
+  const [warehouseDiscrepancyStats,setWarehouseDiscrepancyStats]=useState<{open:number;investigating:number;resolved:number;rejected:number}|null>(null);
+  useEffect(()=>{
+    let active=true;
+    const load=async()=>{
+      const [queue,discrepancies]=await Promise.allSettled([
+        crmApi.sepidarProformaQueue(1,'all',''),
+        crmApi.warehouseDiscrepancies(),
+      ]);
+      if(!active)return;
+      if(queue.status==='fulfilled'){setSepidarQueueStats(queue.value.stats||null);setSepidarQueueReportError('');}
+      else{setSepidarQueueStats(null);setSepidarQueueReportError((queue.reason as any)?.message||'گزارش اسناد سپیدار در دسترس نیست.');}
+      if(discrepancies.status==='fulfilled'){
+        const rows=discrepancies.value.data||[];
+        setWarehouseDiscrepancyStats({
+          open:rows.filter((row:any)=>row.status==='open').length,
+          investigating:rows.filter((row:any)=>row.status==='investigating').length,
+          resolved:rows.filter((row:any)=>row.status==='resolved').length,
+          rejected:rows.filter((row:any)=>row.status==='rejected').length,
+        });
+      }else setWarehouseDiscrepancyStats(null);
+    };
+    void load();
+    const refresh=()=>void load();
+    window.addEventListener('crm:sepidar-queue-updated',refresh);
+    window.addEventListener('crm:sepidyar-resource-updated',refresh);
+    window.addEventListener('focus',refresh);
+    return()=>{active=false;window.removeEventListener('crm:sepidar-queue-updated',refresh);window.removeEventListener('crm:sepidyar-resource-updated',refresh);window.removeEventListener('focus',refresh);};
+  },[]);
 
   // Filters State
   const [selectedTimeframe, setSelectedTimeframe] = useState<string>('ماه جاری (شهریور ۱۴۰۵)');
@@ -687,6 +725,10 @@ export default function AnalyticsReportsView({
             <span>فروش محصولات و خدمات</span>
           </button>
 
+          <button type="button" onClick={() => setActiveTab('operations')} className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${activeTab === 'operations' ? 'bg-[#E56B1E] text-white shadow-xs' : 'text-crm-g600 hover:text-crm-g900 hover:bg-crm-g100'}`}>
+            <Package className="w-4 h-4" /><span>عملیات فروش، ارسال و مرجوعی</span>
+          </button>
+
           {/* Custom Reports Tabs */}
           {customReports.map((cr) => (
             <button
@@ -772,6 +814,111 @@ export default function AnalyticsReportsView({
               }
             />
           )}
+
+          {activeTab === 'operations' && (() => {
+            const websiteOrders=orders.filter((o:any)=>o.channel==='website_sanatpish');
+            const directOrders=orders.filter((o:any)=>['in_person','phone','messenger'].includes(String(o.channel||'')));
+            const otherOrders=orders.length-websiteOrders.length-directOrders.length;
+            const openReturns=returns.filter((r:any)=>!['completed','rejected'].includes(r.status));
+            const receivedReturns=returns.filter((r:any)=>Boolean(r.warehouseReceiptAt));
+            const completedReturns=returns.filter((r:any)=>r.status==='completed');
+            const activeShipments=shipments.filter((s:any)=>!['delivered','cancelled'].includes(s.status));
+            const statusLabel:Record<string,string>={open:'باز',inspecting:'در حال بررسی',approved:'تأییدشده',completed:'تکمیل‌شده',rejected:'ردشده'};
+            return <div className="space-y-4" dir="rtl">
+              <div className="flex items-center justify-between gap-2 flex-wrap"><div><h3 className="font-black text-crm-g900">گزارش عملیات جاری</h3><p className="text-xs text-crm-g500 mt-1">نمای وضعیت فعلی سفارش‌ها، مرجوعی‌ها و ارسال‌ها؛ بدون تخمین یا داده ساختگی.</p></div><span className="text-xs text-crm-g500">مبنای گزارش: داده‌های ثبت‌شده CRM</span></div>
+              {sepidarQueueReportError&&<p role="status" className="rounded-lg border border-crm-g200 bg-crm-g50 p-3 text-xs text-crm-g600">{sepidarQueueReportError}</p>}
+              {warehouseDiscrepancyStats&&<section className="rounded-xl border border-crm-g200 bg-white p-4 space-y-3">
+                <div><h4 className="font-black text-sm text-crm-g900">گزارش مغایرت‌های انبار</h4><p className="mt-1 text-[11px] text-crm-g500">وضعیت پرونده‌های رسیدگی‌شده از دفتر عملیاتی انبار.</p></div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {[
+                    {label:'باز',value:warehouseDiscrepancyStats.open},
+                    {label:'در حال بررسی',value:warehouseDiscrepancyStats.investigating},
+                    {label:'تأیید و تعدیل‌شده',value:warehouseDiscrepancyStats.resolved},
+                    {label:'ردشده',value:warehouseDiscrepancyStats.rejected},
+                  ].map(item=><div key={item.label} className="rounded-lg bg-crm-g50 p-3"><div className="text-[10px] text-crm-g500">{item.label}</div><div className="mt-1 text-xl font-black tabular-nums text-crm-g900">{toPersianDigits(item.value.toLocaleString('en-US'))}</div></div>)}
+                </div>
+              </section>}
+              {sepidarQueueStats&&<section className="rounded-xl border border-crm-g200 bg-white p-4 space-y-3">
+                <div><h4 className="font-black text-sm text-crm-g900">گزارش گردش پیش‌فاکتورهای رسمی سپیدار</h4><p className="mt-1 text-[11px] text-crm-g500">آمار از وضعیت‌های ثبت‌شده در صف ارسال و رویدادهای مشتری؛ بدون حدس یا ساخت سند.</p></div>
+                <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+                  {[
+                    {label:'نیازمند بررسی',value:sepidarQueueStats.needsReview},
+                    {label:'آماده ارسال',value:sepidarQueueStats.readyToSend},
+                    {label:'ارسال‌شده',value:sepidarQueueStats.sent},
+                    {label:'مشاهده‌شده',value:sepidarQueueStats.viewed},
+                    {label:'تأیید مشتری',value:sepidarQueueStats.approved},
+                    {label:'رد مشتری',value:sepidarQueueStats.rejected},
+                    ...(sepidarQueueStats.converted!==null?[{label:'تبدیل به فاکتور',value:sepidarQueueStats.converted}]:[]),
+                    ...(sepidarQueueStats.approvedNotConverted!==null?[{label:'تأییدشده، بدون فاکتور',value:sepidarQueueStats.approvedNotConverted}]:[]),
+                    {label:'درخواست اصلاح',value:sepidarQueueStats.revisionRequested},
+                    {label:'بدون تطبیق',value:sepidarQueueStats.unmatched},
+                  ].map(item=><div key={item.label} className="rounded-lg bg-crm-g50 p-3"><div className="text-[10px] text-crm-g500">{item.label}</div><div className="mt-1 text-xl font-black tabular-nums text-crm-g900">{toPersianDigits(Number(item.value||0).toLocaleString('en-US'))}</div></div>)}
+                </div>
+                {sepidarQueueStats.converted===null?<p className="text-[11px] text-crm-g500">نسبت تبدیل فعلاً گزارش نمی‌شود؛ منبع فاکتور سپیدار انتخاب نشده یا آخرین همگام‌سازی موفق آن تازه نیست.</p>:<p className="text-[11px] text-crm-g600">نرخ تبدیل پیش‌فاکتورهای تأییدشده: <b className="text-crm-g900">{sepidarQueueStats.operational?.conversion?.ratePercent===null?'—':toPersianDigits(sepidarQueueStats.operational.conversion.ratePercent)}٪</b> ({toPersianDigits(sepidarQueueStats.operational?.conversion?.convertedCount||0)} از {toPersianDigits(sepidarQueueStats.operational?.conversion?.approvedCount||0)} تأییدشده؛ فقط با مرجع quotation_ref واقعی).</p>}
+                {sepidarQueueStats.operational&&<div className="space-y-3 border-t border-crm-g100 pt-3">
+                  <div className="font-bold text-xs text-crm-g800">زمان پاسخ و تأخیر فرایند (دقیقه)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
+                    {[
+                      {label:'درخواست تا شناسایی سند در CRM',metric:sepidarQueueStats.operational.latency.requestToCrmDocumentDetection},
+                      {label:'شناسایی سند تا ارسال',metric:sepidarQueueStats.operational.latency.documentDetectionToSend},
+                      {label:'ارسال تا مشاهده مشتری',metric:sepidarQueueStats.operational.latency.sendToCustomerView},
+                      {label:'ارسال تا تصمیم مشتری',metric:sepidarQueueStats.operational.latency.sendToCustomerDecision},
+                      {label:'عمر اسناد منتظر پاسخ',metric:sepidarQueueStats.operational.latency.pendingSentAge},
+                    ].map(item=><div key={item.label} className="rounded-lg bg-crm-g50 p-3">
+                      <div className="text-[10px] text-crm-g500">{item.label}</div>
+                      <div className="mt-1 text-lg font-black tabular-nums text-crm-g900">{item.metric.averageMinutes===null?'—':toPersianDigits(item.metric.averageMinutes.toLocaleString('en-US'))}</div>
+                      <div className="text-[10px] text-crm-g500">میانه {item.metric.medianMinutes===null?'—':toPersianDigits(item.metric.medianMinutes)} · نمونه {toPersianDigits(item.metric.sampleCount)}</div>
+                    </div>)}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      {label:'درخواست سایت با مرجع اثبات‌شده',value:sepidarQueueStats.operational.channelCounts.website},
+                      {label:'حضوری/تلفنی با مرجع اثبات‌شده',value:sepidarQueueStats.operational.channelCounts.direct},
+                      {label:'سایر کانال‌های اثبات‌شده',value:sepidarQueueStats.operational.channelCounts.other},
+                      {label:'بدون مرجع قابل اثبات',value:sepidarQueueStats.operational.channelCounts.unverified},
+                    ].map(item=><div key={item.label} className="rounded-lg bg-crm-g50 p-3"><div className="text-[10px] text-crm-g500">{item.label}</div><div className="mt-1 text-lg font-black tabular-nums text-crm-g900">{toPersianDigits(item.value)}</div></div>)}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-lg border border-crm-g200 p-3">
+                      <div className="font-bold text-xs text-crm-g800 mb-2">تازگی منبع سپیدار · آستانه ۱۵ دقیقه</div>
+                      {['quotations','invoices'].map(resource=>{
+                        const source=sepidarQueueStats.operational.sourceFreshness?.[resource];
+                        return <div key={resource} className="flex items-center justify-between gap-2 py-1.5 text-[11px]">
+                          <span>{resource==='quotations'?'پیش‌فاکتورها':'فاکتورها'}</span>
+                          <span className={source?.fresh?'text-crm-success':'text-crm-danger'}>{source?.lastSuccessAt?(source.ageSeconds===null?'زمان آخرین همگام‌سازی نامعتبر':((source.fresh?'تازه':'کهنه/ناموفق')+' · '+toPersianDigits(Math.floor(source.ageSeconds/60))+' دقیقه · '+toPersianDigits(source.rowCount)+' رکورد')):'بدون همگام‌سازی موفق ثبت‌شده'}</span>
+                        </div>;
+                      })}
+                    </div>
+                    <div className="rounded-lg border border-crm-g200 p-3">
+                      <div className="font-bold text-xs text-crm-g800 mb-2">دلایل عدم تبدیل یا توقف</div>
+                      {sepidarQueueStats.operational.nonConversionReasons.length===0?<p className="text-[11px] text-crm-g500">دلیل ثبت‌شده‌ای در بازه داده موجود نیست.</p>:
+                        sepidarQueueStats.operational.nonConversionReasons.map((item:any)=><div key={item.reason} className="flex justify-between gap-2 py-1.5 text-[11px] border-b border-crm-g100 last:border-0"><span>{item.reason}</span><b className="tabular-nums">{toPersianDigits(item.count)}</b></div>)}
+                    </div>
+                  </div>
+                </div>}
+              </section>}
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                {[
+                  {label:'کل سفارش‌ها',value:orders.length},
+                  {label:'فروش سایت',value:websiteOrders.length},
+                  {label:'فروش حضوری / تلفنی',value:directOrders.length},
+                  {label:'سایر کانال‌ها',value:otherOrders},
+                  {label:'سفارش‌های تسویه‌شده',value:orders.filter((o:any)=>o.financialStatus==='paid').length},
+                  {label:'اعتبار تأییدشده',value:orders.filter((o:any)=>o.financialStatus==='credit_approved').length},
+                  {label:'پرداخت جزئی',value:orders.filter((o:any)=>o.financialStatus==='partially_paid').length},
+                  {label:'مانده/تسویه‌نشده',value:orders.filter((o:any)=>!['paid','credit_approved','partially_paid'].includes(o.financialStatus)).length},
+                  {label:'مرجوعی‌های باز',value:openReturns.length},
+                  {label:'دریافت‌شده در قرنطینه',value:receivedReturns.length},
+                  {label:'مرجوعی تکمیل‌شده',value:completedReturns.length},
+                  {label:'ارسال‌های باز',value:activeShipments.length},
+                ].map(item=><div key={item.label} className="rounded-xl border border-crm-g200 bg-white p-3.5"><div className="text-xs text-crm-g500">{item.label}</div><div className="mt-1 text-2xl font-black tabular-nums text-crm-g900">{toPersianDigits(item.value.toLocaleString('en-US'))}</div></div>)}
+              </div>
+              <section className="rounded-xl border border-crm-g200 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-crm-g100 font-bold text-sm">پرونده‌های مرجوعی نیازمند اقدام</div>
+                {openReturns.length===0?<p className="p-5 text-sm text-crm-g500">پرونده مرجوعی بازی وجود ندارد.</p>:<div className="divide-y divide-crm-g100">{openReturns.slice(0,20).map((r:any)=><div key={r.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div className="min-w-0"><div className="font-bold text-sm text-crm-g900">{r.code||r.id} · {r.customerName||'مشتری'}</div><div className="text-xs text-crm-g500 mt-1">{r.type==='full_return'?'مرجوعی کامل':r.type==='partial_return'?'مرجوعی جزئی':r.type==='exchange'?'تعویض کالا':'سایر درخواست‌ها'} · {r.warehouseReceiptAt?'دریافت انبار ثبت شده':'منتظر دریافت انبار'}</div></div><span className="text-xs font-bold rounded-full bg-crm-brand-soft text-crm-brand-hover px-2.5 py-1">{statusLabel[r.status]||r.status}</span></div>)}</div>}
+              </section>
+            </div>;
+          })()}
 
           {/* Custom Report Active View */}
           {currentCustomConfig && (

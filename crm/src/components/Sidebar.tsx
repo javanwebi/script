@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { LayoutDashboard, Inbox, Users, ShoppingCart, FileText, Warehouse, BarChart2, Settings, ChevronDown, PanelRightClose, PanelRightOpen, MoreHorizontal, X, FolderOpen, CreditCard, MessageSquare, Truck, Package, Activity, type LucideIcon } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
@@ -29,11 +29,17 @@ export default function Sidebar(props: SidebarProps) {
   const groups = visibleWorkspaceGroups(effectiveAuth);
   
   const activeGroup = workspaceGroupFor(activeItem)?.id;
-  const [openGroups, setOpenGroups] = useState<string[]>(['daily']);
+  const [openGroups, setOpenGroups] = useState<string[]>(() => [activeGroup || 'daily']);
+  const previousActiveGroup = useRef(activeGroup);
   const [sheetOpen, setSheetOpen] = useState(false);
 
+  // Do not let the initial active-route effect overwrite a user's group click.
+  // Route changes still reveal their owning group; manual expansion remains stable.
   useEffect(() => {
-    if (activeGroup) setOpenGroups([activeGroup]);
+    if (activeGroup && activeGroup !== previousActiveGroup.current) {
+      previousActiveGroup.current = activeGroup;
+      setOpenGroups(current => current.includes(activeGroup) ? current : [...current, activeGroup]);
+    }
   }, [activeGroup]);
 
   useEffect(() => {
@@ -44,6 +50,8 @@ export default function Sidebar(props: SidebarProps) {
   }, []);
 
   function choose(id: string) {
+    const group = workspaceGroupFor(id)?.id;
+    if (group) setOpenGroups([group]);
     onSelectItem(id);
     setSheetOpen(false);
   }
@@ -60,7 +68,7 @@ export default function Sidebar(props: SidebarProps) {
     const selected = activeItem === route.id || (route.id==='settings-system'&&activeItem.startsWith('settings-')&&!groups.some(g=>g.routes.some(r=>r.id===activeItem)));
     const count = badge(route.id);
     return <li key={route.id}>
-      <button type="button" onClick={() => choose(route.id)} aria-current={selected ? 'page' : undefined}
+      <button type="button" onClick={() => choose(route.id)} aria-label={route.label} aria-current={selected ? 'page' : undefined}
         className={`crm-nav-route ${mobile ? 'crm-nav-route-light' : ''}`}
         data-current={selected ? 'true' : undefined}>
         <span className="min-w-0 flex-1">{route.label}</span>

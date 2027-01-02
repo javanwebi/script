@@ -34,7 +34,8 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
     const { plaintext: sessionToken, tokenHash } = generateSessionToken();
     const now = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 3600_000).toISOString();
-    // Own-scope staff user with only the permission required for this endpoint.
+    // Own-scope staff user with only normal workspace access. Realtime delivery
+    // must not require permission to administer external integrations.
     await database().query(
       `INSERT INTO crm.staff_users (
         id, full_name, username, email, data_scope,
@@ -47,7 +48,7 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
       [userId, userId + '@example.invalid', hashPassword('isolated-unused-password'), now],
     );
     await database().query(
-      "INSERT INTO crm.staff_users_permission_overrides(parent_id,position,map_key,value) VALUES ($1,0,'integrations','view')",
+      "INSERT INTO crm.staff_users_permission_overrides(parent_id,position,map_key,value) VALUES ($1,0,'workspace','view')",
       [userId],
     );
     await database().query(
@@ -95,9 +96,12 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
       });
     };
 
+    const beforeTicket = (await database().query('SELECT last_active_at FROM crm.user_sessions WHERE id=$1',[sessionId])).rows[0].last_active_at;
     const valid = await getTicket();
     assert.equal(valid.status, 200);
     assert.ok(valid.ticket?.startsWith('ws-'));
+    const afterTicket = (await database().query('SELECT last_active_at FROM crm.user_sessions WHERE id=$1',[sessionId])).rows[0].last_active_at;
+    assert.equal(afterTicket,beforeTicket,'read-only realtime ticket requests must not rewrite the shared session snapshot');
     assert.equal((await getTicket('https://evil.example')).status, 403);
     assert.equal((await getTicket(origin, false)).status, 401);
     await rejectUpgrade('', 401);

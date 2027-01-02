@@ -486,6 +486,8 @@ export interface ReturnRequestRecord {
   refundAmount?: number;
   /** Undefined identifies legacy requests whose quantity was applied at creation. */
   quantityApplied?: boolean;
+  warehouseReceiptAt?: string;
+  warehouseReceiptItems?: {sku:string;quantity:number;ledgerId:number;quarantineId:string}[];
   satisfactionFollowupNote?: string;
   createdBy: string;
   decidedBy?: string;

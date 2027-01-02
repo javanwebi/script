@@ -8,6 +8,76 @@ import { assertCrmRuntimeDatabase, assertAdoptedCrmDatabase } from './postgresCo
 import { buildRelationalRows, PlannedRow, RelationalTableMeta, RelationalTableSpec } from '../database/relational-mapper.ts';
 import { loadRelationalSnapshot, RelationalSnapshot, SqlExecutor } from '../database/relational-snapshot.ts';
 
+async function withCrmRuntimeWriteLock<T>(run: (client: any) => Promise<T>): Promise<T> {
+  const client = await database().connect();
+  let locked = false;
+  let began = false;
+  let discardConnection: Error | undefined;
+  const configuredTimeout = Number(process.env.CRM_RUNTIME_WRITE_LOCK_TIMEOUT_MS || 10000);
+  const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout >= 50
+    ? Math.min(configuredTimeout, 60000) : 10000;
+  const deadline = Date.now() + timeoutMs;
+  try {
+    // Use try-lock with a bounded wait. A timeout is explicit and never leaves
+    // a session advisory lock held on a pooled connection.
+    while (!locked) {
+      let result;
+      try {
+        result = await client.query(
+          "SELECT pg_try_advisory_lock(hashtextextended('sanatpish:crm_runtime_write',0)) AS acquired",
+        );
+      } catch (error) {
+        discardConnection = error instanceof Error ? error : new Error('CRM runtime lock acquisition failed');
+        throw error;
+      }
+      locked = result.rows?.[0]?.acquired === true;
+      if (locked) break;
+      if (Date.now() >= deadline) {
+        const timeoutError = new Error('CRM_RUNTIME_WRITE_LOCK_TIMEOUT: PostgreSQL CRM writer lock was not available before the configured deadline.');
+        (timeoutError as Error & { code?: string }).code = 'CRM_RUNTIME_WRITE_LOCK_TIMEOUT';
+        throw timeoutError;
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, Math.min(10, Math.max(1, deadline - Date.now()))));
+    }
+
+    await client.query('BEGIN');
+    began = true;
+    const result = await run(client);
+    await client.query('COMMIT');
+    began = false;
+    return result;
+  } catch (error) {
+    if (began) {
+      try {
+        await client.query('ROLLBACK');
+        began = false;
+      } catch (rollbackError) {
+        // A connection with an uncertain transaction state must never return
+        // to the pool. Closing it also releases any session-level advisory lock.
+        discardConnection = rollbackError instanceof Error
+          ? rollbackError : new Error('CRM runtime rollback failed; discard pooled connection');
+      }
+    }
+    throw error;
+  } finally {
+    if (locked && !discardConnection) {
+      try {
+        const unlock = await client.query(
+          "SELECT pg_advisory_unlock(hashtextextended('sanatpish:crm_runtime_write',0)) AS unlocked",
+        );
+        if (unlock.rows?.[0]?.unlocked !== true) {
+          discardConnection = new Error('CRM_RUNTIME_ADVISORY_UNLOCK_FAILED: pooled connection did not own the expected lock.');
+        }
+      } catch (unlockError) {
+        // Destroy rather than release a session that may still own the lock.
+        discardConnection = unlockError instanceof Error
+          ? unlockError : new Error('CRM runtime advisory unlock failed; discard pooled connection');
+      }
+    }
+    client.release(discardConnection);
+  }
+}
+
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -169,10 +239,14 @@ export class PostgresCrmRepository {
     if ((!scope.size && !completeWebhookEventIds.length) || scope.has('meta')) {
       throw new Error('CRM mutation requires explicit business roots or claimed webhook IDs.');
     }
-    return transaction(async client => {
+    // Acquire the session-level gate before BEGIN. A transaction-scoped lock
+    // inside SERIALIZABLE can take its snapshot before waiting, then fail with
+    // 40001 when it locks schema_metadata after the previous writer commits.
+    // Taking the session lock first preserves SERIALIZABLE semantics while
+    // ensuring every writer reads a fresh post-lock snapshot.
+    return withCrmRuntimeWriteLock(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
       await assertAdoptedCrmDatabase(client);
-      await client.query("select pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
       await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
       const latest = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       const before = latest.snapshot as CrmDatabase;

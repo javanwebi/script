@@ -234,6 +234,19 @@ export async function fetchSmsProviderBalance(
   }
 }
 
+
+function verifiedProviderMessageId(value:unknown):string|null {
+  if(typeof value!=='string'&&typeof value!=='number')return null;
+  const id=String(value).trim();
+  return id&&id!=='0'?id:null;
+}
+function acceptedSmsResult(provider:string,id:string,costRials:number):SmsSendResult {
+  return {
+    ok:true,providerMessageId:id,costRials,status:'queued',
+    statusText:`درخواست توسط پنل ${provider} پذیرفته شد؛ تحویل پیامک تا دریافت رسید معتبر تأیید نشده است.`
+  };
+}
+
 /**
  * Dispatches a real SMS via the configured provider (Kavenegar, MeliPayamak, FarazSMS, SMS.ir, or Custom HTTP).
  */
@@ -243,7 +256,8 @@ export async function dispatchRealSmsViaGateway(
     to: string;
     from?: string;
     message: string;
-  }
+  },
+  request:typeof fetch=fetch
 ): Promise<SmsSendResult> {
   const apiKey = (cfg.apiKey || process.env.SMS_GATEWAY_API_KEY || '').trim();
   const username = (cfg.username || process.env.SMS_GATEWAY_USERNAME || '').trim();
@@ -263,12 +277,16 @@ export async function dispatchRealSmsViaGateway(
     };
   }
 
-  if (!cfg.isConnected && !apiKey && !username && !cfg.customSendUrlTemplate) {
+  const hasProviderCredentials=cfg.provider==='melipayamak'
+    ? Boolean(username&&password)
+    : cfg.provider==='custom_http'
+      ? Boolean(cfg.customSendUrlTemplate)
+      : Boolean(apiKey);
+  if(!cfg.isConnected||!hasProviderCredentials){
     return {
-      ok: false,
-      status: 'queued',
-      statusText: 'در صف ارسال (پنل پیامکی هنوز متصل نشده است)',
-      error: 'پنل پیامکی متصل نیست. از بخش تنظیمات خط و پنل پیامک، اطلاعات وب‌سرویس خود را ثبت کنید.',
+      ok:false,status:'queued',
+      statusText:'در صف داخلی؛ اتصال و اعتبارسنجی درگاه پیامک کامل نیست.',
+      error:'تا تأیید اتصال و وجود اعتبارنامه معتبر، هیچ درخواستی به سرویس‌دهنده ارسال نمی‌شود.'
     };
   }
 
@@ -281,31 +299,22 @@ export async function dispatchRealSmsViaGateway(
       url.searchParams.set('message', message);
       if (sender) url.searchParams.set('sender', sender);
 
-      const res = await fetch(url.toString(), {
+      const res = await request(url.toString(), {
         method: 'POST',
         signal: AbortSignal.timeout(10000),
       });
       const data: any = await res.json().catch(() => ({}));
       const entry = Array.isArray(data?.entries) ? data.entries[0] : null;
-      if (!res.ok || (data?.return?.status && data.return.status !== 200)) {
-        return {
-          ok: false,
-          status: 'failed',
-          statusText: data?.return?.message || `خطای کاوه‌نگار (${res.status})`,
-          error: data?.return?.message || 'ارسال پیامک از طریق کاوه‌نگار ناموفق بود.',
-        };
+      const providerId=verifiedProviderMessageId(entry?.messageid);
+      if(!res.ok||data?.return?.status!==200||!providerId){
+        return {ok:false,status:'failed',statusText:data?.return?.message||`پاسخ کاوه‌نگار شناسه پذیرش معتبر ندارد (کد ${res.status})`,
+          error:data?.return?.message||'پذیرش پیامک توسط کاوه‌نگار قابل اثبات نیست.'};
       }
-      return {
-        ok: true,
-        providerMessageId: String(entry?.messageid || Date.now()),
-        costRials: Number(entry?.cost || estCost),
-        status: 'sent',
-        statusText: entry?.statustext || 'ارسال شده از طریق کاوه‌نگار',
-      };
+      return acceptedSmsResult('کاوه‌نگار',providerId,Number(entry?.cost||estCost));
     }
 
     if (cfg.provider === 'smsir') {
-      const res = await fetch('https://api.sms.ir/v1/send/bulk', {
+      const res = await request('https://api.sms.ir/v1/send/bulk', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -320,21 +329,12 @@ export async function dispatchRealSmsViaGateway(
         signal: AbortSignal.timeout(10000),
       });
       const data: any = await res.json().catch(() => ({}));
-      if (!res.ok || data?.status !== 1) {
-        return {
-          ok: false,
-          status: 'failed',
-          statusText: data?.message || `خطای SMS.ir (${res.status})`,
-          error: data?.message || 'ارسال از طریق SMS.ir ناموفق بود.',
-        };
+      const providerId=verifiedProviderMessageId(data?.data?.messageIds?.[0]);
+      if(!res.ok||data?.status!==1||!providerId){
+        return {ok:false,status:'failed',statusText:data?.message||`پاسخ SMS.ir شناسه پذیرش معتبر ندارد (کد ${res.status})`,
+          error:data?.message||'پذیرش پیامک توسط SMS.ir قابل اثبات نیست.'};
       }
-      return {
-        ok: true,
-        providerMessageId: String(data?.data?.packId || data?.data?.messageIds?.[0] || Date.now()),
-        costRials: Number(data?.data?.cost ? data.data.cost * (cfg.estimatedCostPerPartRials || 1650) : estCost),
-        status: 'sent',
-        statusText: 'ارسال شده از طریق SMS.ir',
-      };
+      return acceptedSmsResult('SMS.ir',providerId,Number(data?.data?.cost?data.data.cost*(cfg.estimatedCostPerPartRials||1650):estCost));
     }
 
     if (cfg.provider === 'farazsms') {
@@ -348,7 +348,7 @@ export async function dispatchRealSmsViaGateway(
           error: checkUrl.error,
         };
       }
-      const res = await fetch(`${base}/sms/send/webservice/single`, {
+      const res = await request(`${base}/sms/send/webservice/single`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -363,25 +363,16 @@ export async function dispatchRealSmsViaGateway(
         signal: AbortSignal.timeout(10000),
       });
       const data: any = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return {
-          ok: false,
-          status: 'failed',
-          statusText: data?.errorMessage || data?.message || `خطای فراز اس‌ام‌اس (${res.status})`,
-          error: data?.errorMessage || data?.message || 'خطا در ارسال پیامک فراز اس‌ام‌اس',
-        };
+      const providerId=verifiedProviderMessageId(data?.data?.message_id??data?.data?.message_outbox_ids?.[0]);
+      if(!res.ok||!providerId){
+        return {ok:false,status:'failed',statusText:data?.errorMessage||data?.message||`پاسخ فراز اس‌ام‌اس شناسه پذیرش معتبر ندارد (کد ${res.status})`,
+          error:data?.errorMessage||data?.message||'پذیرش پیامک توسط فراز اس‌ام‌اس قابل اثبات نیست.'};
       }
-      return {
-        ok: true,
-        providerMessageId: String(data?.data?.message_id || Date.now()),
-        costRials: estCost,
-        status: 'sent',
-        statusText: 'ارسال شده از طریق فراز اس‌ام‌اس',
-      };
+      return acceptedSmsResult('فراز اس‌ام‌اس',providerId,estCost);
     }
 
     if (cfg.provider === 'melipayamak') {
-      const res = await fetch('https://rest.payamak-panel.com/api/SendSMS/SendSMS', {
+      const res = await request('https://rest.payamak-panel.com/api/SendSMS/SendSMS', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -395,21 +386,12 @@ export async function dispatchRealSmsViaGateway(
         signal: AbortSignal.timeout(10000),
       });
       const data: any = await res.json().catch(() => ({}));
-      if (!res.ok || data?.RetStatus !== 1) {
-        return {
-          ok: false,
-          status: 'failed',
-          statusText: data?.StrRetStatus || `خطای ملی‌پیامک (${res.status})`,
-          error: data?.StrRetStatus || 'خطا در ارسال از طریق ملی‌پیامک',
-        };
+      const providerId=verifiedProviderMessageId(data?.Value);
+      if(!res.ok||data?.RetStatus!==1||!providerId){
+        return {ok:false,status:'failed',statusText:data?.StrRetStatus||`پاسخ ملی‌پیامک شناسه پذیرش معتبر ندارد (کد ${res.status})`,
+          error:data?.StrRetStatus||'پذیرش پیامک توسط ملی‌پیامک قابل اثبات نیست.'};
       }
-      return {
-        ok: true,
-        providerMessageId: String(data?.Value || Date.now()),
-        costRials: estCost,
-        status: 'sent',
-        statusText: 'ارسال شده از طریق ملی‌پیامک',
-      };
+      return acceptedSmsResult('ملی‌پیامک',providerId,estCost);
     }
 
     if (cfg.provider === 'custom_http') {
@@ -476,28 +458,19 @@ export async function dispatchRealSmsViaGateway(
             })
           : undefined;
 
-      const res = await fetch(finalUrl, {
+      const res = await request(finalUrl, {
         method,
         headers,
         body: bodyStr,
         signal: AbortSignal.timeout(10000),
       });
       const data: any = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return {
-          ok: false,
-          status: 'failed',
-          statusText: data?.message || data?.error || `خطای وب‌سرویس (${res.status})`,
-          error: data?.message || `کد وضعیت ${res.status}`,
-        };
+      const providerId=verifiedProviderMessageId(data?.id??data?.messageId??data?.data?.id);
+      if(!res.ok||!providerId){
+        return {ok:false,status:'failed',statusText:data?.message||data?.error||`پاسخ وب‌سرویس شناسه پذیرش معتبر ندارد (کد ${res.status})`,
+          error:data?.message||'پذیرش پیامک توسط وب‌سرویس سفارشی قابل اثبات نیست.'};
       }
-      return {
-        ok: true,
-        providerMessageId: String(data?.id || data?.messageId || data?.data?.id || Date.now()),
-        costRials: estCost,
-        status: 'sent',
-        statusText: 'ارسال شده از طریق وب‌سرویس اختصاصی',
-      };
+      return acceptedSmsResult('وب‌سرویس سفارشی',providerId,estCost);
     }
 
     return {

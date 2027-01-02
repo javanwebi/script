@@ -2,8 +2,8 @@ import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import { databaseEnabled, transaction } from '../../../server/db/connection.ts';
-import { latestExitCheckPassed } from '../warehouseService.ts';
-import { orderFinancialEvidence } from '../orderFinancialEvidence.ts';
+import { latestExitCheckPassed, readCustomerReturnReceipt, receiveCustomerReturn, claimCustomerReturn, releaseCustomerReturnClaim } from '../warehouseService.ts';
+import { financialStatusFromEvidence, hasUnsettledOrderFinance, orderFinancialEvidence, verifiedCashPaymentAmount, verifiedSettlementTotal } from '../orderFinancialEvidence.ts';
 import {
   assertExitOrderAndFinance, assertExitWarehouseReserved, assertFinancialTransition, assertFinancialClearance,
   assertShipmentExitCheckPassed, hasFinancialClearance, assertOrderStatusTransition, assertShippingTransition,
@@ -27,7 +27,7 @@ import {
   validateProformaStatusTransition,
 } from '../db.ts';
 import { filterRecordsByDataScope, hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
-import { orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
+import { rialValue } from '../salesLifecycle.ts';
 
 export function createFinanceSupplyRouter(): Router {
   const router = Router();
@@ -103,6 +103,11 @@ export function createFinanceSupplyRouter(): Router {
         (linkedInvoice && linkedInvoice.contactId !== linkedContact?.id)) {
       return res.status(409).json({ ok: false, code: 'PAYMENT_DOCUMENT_LINK_INVALID', error: 'پیوند سند پرداخت با مشتری یکتا و معتبر نیست.' });
     }
+    const activeCreditHold=dbBeforePayment.creditReservations.some(r=>r.status==='reserved'&&
+      ((linkedOrder&&r.orderId===linkedOrder.id)||(linkedProformaId&&r.proformaId===linkedProformaId)));
+    if(activeCreditHold){
+      return res.status(409).json({ok:false,code:'ACTIVE_CREDIT_RESERVATION',error:'برای این سند اعتبار رزرو شده است؛ پیش از ثبت دریافت نقدی یا چک، رزرو را از مسیر مالی آزاد یا اصلاح کنید.'});
+    }
     // The global authorization middleware validates order/proforma references from the request body.
     // The linked customer is checked here because invoiceId is not a routable path parameter.
     if ((contactId && !linkedContact) ||
@@ -164,9 +169,13 @@ export function createFinanceSupplyRouter(): Router {
 
     const now = new Date().toISOString();
     let created!: PaymentRecord;
+    let createPaymentError:string|null=null;
 
     crmRepo.update((d) => {
       const order = orderId ? d.orders.find((o) => o.id === orderId) : undefined;
+      const activeCreditHold=d.creditReservations.some(r=>r.status==='reserved'&&
+        ((order&&r.orderId===order.id)||(linkedProformaId&&r.proformaId===linkedProformaId)));
+      if(activeCreditHold){createPaymentError='برای این سند اعتبار رزرو شده است؛ ابتدا رزرو را از مسیر مالی آزاد یا اصلاح کنید.';return;}
       const contact = contactId
         ? d.contacts.find((c) => c.id === contactId)
         : order?.contactId
@@ -259,6 +268,7 @@ export function createFinanceSupplyRouter(): Router {
         });
       }
     });
+    if(createPaymentError)return res.status(409).json({ok:false,code:'ACTIVE_CREDIT_RESERVATION',error:createPaymentError});
 
     res.status(201).json({ ok: true, data: created });
   });
@@ -334,13 +344,8 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.orderId) {
         const order = d.orders.find((o) => o.id === pay.orderId);
         if (order) {
-          const verifiedRials = verifiedPaymentTotal(d.payments, (payment) =>
-            payment.orderId === order.id && payment.contactId === order.contactId
-          );
-          order.financialStatus = orderFinancialStatus(
-            { payableAmount: order.payableAmount, currency: order.currency },
-            verifiedRials,
-          );
+          const evidence = orderFinancialEvidence(order, d.payments, d.creditReservations, d.cheques);
+          order.financialStatus = financialStatusFromEvidence(evidence);
           order.updatedAt = now;
           order.history.unshift({
             id: `ohist-${crypto.randomUUID()}`,
@@ -355,7 +360,7 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.proformaId && decision === 'approved') {
         const pf = d.proformas.find((p) => p.id === pay.proformaId);
         if (pf && pf.status !== 'final_invoice_issued' && pf.status !== 'payment_completed') {
-          const verifiedRials = verifiedPaymentTotal(d.payments, (payment) =>
+          const verifiedRials = verifiedSettlementTotal(d.payments, d.cheques, payment =>
             payment.proformaId === pf.id && payment.contactId === pf.contactId
           );
           const payableRials = rialValue(pf.payableAmount, pf.currency);
@@ -386,11 +391,11 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.contactId) {
         const contact = d.contacts.find((c) => c.id === pay.contactId);
         if (contact && decision === 'approved' && target.verificationStatus !== 'approved') {
-          contact.currentDebt = Math.max(0, (Number(contact.currentDebt) || 0) - pay.amount);
+          contact.currentDebt = Math.max(0, (Number(contact.currentDebt) || 0) - verifiedCashPaymentAmount(pay));
           if (contact.paymentProfile) {
             contact.paymentProfile.creditUsed = Math.max(
               0,
-              (Number(contact.paymentProfile.creditUsed) || 0) - pay.amount
+              (Number(contact.paymentProfile.creditUsed) || 0) - verifiedCashPaymentAmount(pay)
             );
           }
           contact.updatedAt = now;
@@ -435,13 +440,29 @@ export function createFinanceSupplyRouter(): Router {
     if ((Number(amount) || 0) <= 0) {
       return res.status(400).json({ ok: false, error: 'مبلغ چک یا قسط باید بزرگ‌تر از صفر باشد.' });
     }
+    if(!['IRR','TOMAN'].includes(currency)||!['cheque','installment'].includes(kind)){
+      return res.status(422).json({ok:false,code:'CHEQUE_TERMS_INVALID',error:'نوع سند و ارز چک/قسط باید صریح و معتبر باشند.'});
+    }
+    const before=crmRepo.read();
+    const linkedOrder=orderId?before.orders.find(o=>o.id===orderId):undefined;
+    const linkedContactId=contactId||linkedOrder?.contactId;
+    const linkedContact=linkedContactId?before.contacts.find(c=>c.id===linkedContactId):undefined;
+    if((orderId&&!linkedOrder)||!linkedContact||filterRecordsByDataScope(ctx,[linkedContact],before).length===0){
+      return res.status(404).json({ok:false,code:'CHEQUE_CUSTOMER_NOT_FOUND',error:'مشتری یا سفارش معتبر در محدوده دسترسی یافت نشد.'});
+    }
+    if((linkedOrder&&linkedOrder.contactId!==linkedContact.id)||(linkedOrder&&linkedOrder.currency!==currency)){
+      return res.status(409).json({ok:false,code:'CHEQUE_ORDER_LINK_INVALID',error:'چک/قسط باید به همان مشتری و ارز سفارش متصل باشد.'});
+    }
+    if(linkedOrder&&before.creditReservations.some(r=>r.orderId===linkedOrder.id&&r.status==='reserved')){
+      return res.status(409).json({ok:false,code:'ACTIVE_CREDIT_RESERVATION',error:'برای سفارش اعتبار رزرو شده است؛ ابتدا رزرو را از مسیر مالی تعیین تکلیف کنید.'});
+    }
     const now = new Date().toISOString();
     const record: ChequeInstallmentRecord = {
       id: `chq-${crypto.randomUUID()}`,
       kind: kind === 'installment' ? 'installment' : 'cheque',
-      contactId,
-      customerName: String(customerName || 'مشتری').trim(),
-      orderId,
+      contactId: linkedContact.id,
+      customerName: String(customerName || linkedContact.name || 'مشتری').trim(),
+      orderId: linkedOrder?.id,
       chequeNumber: chequeNumber ? String(chequeNumber).trim() : undefined,
       sayyadId: sayyadId ? String(sayyadId).trim() : undefined,
       bankName: bankName ? String(bankName).trim() : undefined,
@@ -456,58 +477,120 @@ export function createFinanceSupplyRouter(): Router {
       createdAt: now,
       updatedAt: now,
     };
+    let chequeCreateError:string|null=null;
     crmRepo.update((d) => {
+      const currentOrder=orderId?d.orders.find(o=>o.id===orderId):undefined;
+      const currentContact=d.contacts.find(c=>c.id===linkedContact.id);
+      if((orderId&&!currentOrder)||!currentContact||
+        (currentOrder&&(currentOrder.contactId!==currentContact.id||currentOrder.currency!==currency))){
+        chequeCreateError='مشتری یا سفارش در زمان ثبت تغییر کرده است؛ اطلاعات چک را دوباره بررسی کنید.';return;
+      }
+      if(currentOrder&&d.creditReservations.some(r=>r.orderId===currentOrder.id&&r.status==='reserved')){
+        chequeCreateError='برای سفارش اعتبار رزرو شده است؛ ابتدا رزرو را از مسیر مالی تعیین تکلیف کنید.';return;
+      }
       d.cheques.unshift(record);
     });
+    if(chequeCreateError)return res.status(409).json({ok:false,code:'CHEQUE_CREATE_CONFLICT',error:chequeCreateError});
     res.status(201).json({ ok: true, data: record });
   });
 
   router.patch('/api/crm/finance/cheques/:id', requireStaffAuth, requirePermission('finance', 'approve'), (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
-    if (!db.cheques.some((c) => c.id === req.params.id)) {
-      return res.status(404).json({ ok: false, error: 'چک/قسط یافت نشد.' });
+    const existingCheque = db.cheques.find((c) => c.id === req.params.id);
+    if (!existingCheque) return res.status(404).json({ ok: false, error: 'چک/قسط یافت نشد.' });
+    const requestedStatus=req.body?.status;
+    const validStatuses=['pending','cleared','bounced','overdue','cancelled'];
+    if(requestedStatus!==undefined&&!validStatuses.includes(String(requestedStatus))){
+      return res.status(422).json({ok:false,code:'CHEQUE_STATUS_INVALID',error:'وضعیت چک/قسط معتبر نیست.'});
+    }
+    const chequeTransitions:Record<string,string[]>={pending:['cleared','bounced','overdue','cancelled'],overdue:['cleared','bounced','cancelled'],cleared:[],bounced:[],cancelled:[]};
+    if(requestedStatus!==undefined&&requestedStatus!==existingCheque.status&&
+      !(chequeTransitions[existingCheque.status]||[]).includes(String(requestedStatus))){
+      return res.status(409).json({ok:false,code:'CHEQUE_STATUS_TRANSITION_INVALID',error:'تغییر وضعیت چک/قسط طبق گردش مالی مجاز نیست.'});
+    }
+    if(requestedStatus==='cleared'&&existingCheque.paymentId){
+      const parent=db.payments.find(p=>p.id===existingCheque.paymentId);
+      const method=existingCheque.kind==='cheque'?'check':'installment';
+      const validParent=parent&&parent.contactId===existingCheque.contactId&&
+        parent.orderId===existingCheque.orderId&&parent.currency===existingCheque.currency&&
+        (parent.legs?.some(leg=>leg.method===method&&leg.amount===existingCheque.amount&&
+          (!existingCheque.chequeNumber||existingCheque.chequeNumber===leg.chequeNo||existingCheque.chequeNumber===leg.referenceNo))||
+         (!parent.legs?.length&&parent.method===method&&parent.amount===existingCheque.amount&&
+          (!existingCheque.chequeNumber||existingCheque.chequeNumber===parent.referenceNumber)));
+      if(!validParent)return res.status(409).json({ok:false,code:'CHEQUE_PAYMENT_LINK_INVALID',error:'پیوند چک با پرداخت سفارش معتبر نیست؛ وصول به این سند تخصیص داده نمی‌شود.'});
     }
     let updated!: ChequeInstallmentRecord;
     crmRepo.update((d) => {
       const ch = d.cheques.find((c) => c.id === req.params.id)!;
       const prevStatus = ch.status;
-      if (req.body?.status) ch.status = req.body.status;
+      if (requestedStatus!==undefined) ch.status = requestedStatus;
       if (req.body?.notes !== undefined) ch.notes = String(req.body.notes);
       ch.updatedAt = new Date().toISOString();
       updated = ch;
 
-      // Auto-deduct customer debt & active cheque balance when cheque transitions to cleared
-      if (ch.status === 'cleared' && prevStatus !== 'cleared' && ch.contactId) {
-        const contact = d.contacts.find((c) => c.id === ch.contactId);
-        if (contact) {
-          contact.currentDebt = Math.max(0, (Number(contact.currentDebt) || 0) - ch.amount);
-          if (contact.paymentProfile) {
-            contact.paymentProfile.creditUsed = Math.max(
-              0,
-              (Number(contact.paymentProfile.creditUsed) || 0) - ch.amount
-            );
-            contact.paymentProfile.activeChecksCount = Math.max(
-              0,
-              (Number(contact.paymentProfile.activeChecksCount) || 1) - 1
-            );
-            contact.paymentProfile.activeChecksAmount = Math.max(
-              0,
-              (Number(contact.paymentProfile.activeChecksAmount) || 0) - ch.amount
-            );
+      // A cleared cheque is cash evidence only once. Check legs are excluded from the
+      // payment approval total, then this event adds the exact cheque amount.
+      if (ch.status === 'cleared' && prevStatus !== 'cleared') {
+        if(ch.contactId){
+          const contact = d.contacts.find((c) => c.id === ch.contactId);
+          if (contact) {
+            contact.currentDebt = Math.max(0, (Number(contact.currentDebt) || 0) - ch.amount);
+            if (contact.paymentProfile) {
+              contact.paymentProfile.creditUsed = Math.max(0,(Number(contact.paymentProfile.creditUsed) || 0) - ch.amount);
+              contact.paymentProfile.activeChecksCount = Math.max(0,(Number(contact.paymentProfile.activeChecksCount) || 1) - 1);
+              contact.paymentProfile.activeChecksAmount = Math.max(0,(Number(contact.paymentProfile.activeChecksAmount) || 0) - ch.amount);
+            }
+            contact.updatedAt = ch.updatedAt;
           }
-          contact.updatedAt = ch.updatedAt;
+          appendCustomerEventInDb(d, {
+            contactId: ch.contactId,
+            eventType: 'payment',
+            title: `وصول چک/قسط ${ch.chequeNumber || ch.id.slice(0, 6)} و ثبت دریافت مالی`,
+            details: `مبلغ ${ch.amount.toLocaleString()} ${ch.currency === 'TOMAN' ? 'تومان' : 'ریال'} پس از تأیید وصول ثبت شد.`,
+            actor: ctx.user.fullName,
+            sourceSystem: 'crm',
+          });
         }
-        appendCustomerEventInDb(d, {
-          contactId: ch.contactId,
-          eventType: 'payment',
-          title: `پاس شدن چک/قسط ${ch.chequeNumber || ch.id.slice(0, 6)} و کسر خودکار از بدهی`,
-          details: `مبلغ ${ch.amount.toLocaleString()} ${ch.currency === 'TOMAN' ? 'تومان' : 'ریال'} از بدهی و چک‌های در جریان مشتری کسر شد.`,
-          actor: ctx.user.fullName,
-          sourceSystem: 'crm',
-        });
+        if(ch.orderId){
+          const order=d.orders.find(o=>o.id===ch.orderId);
+          if(order&&order.contactId===ch.contactId){
+            const evidence=orderFinancialEvidence(order,d.payments,d.creditReservations,d.cheques);
+            const nextStatus=financialStatusFromEvidence(evidence);
+            if(nextStatus!==order.financialStatus){
+              assertFinancialTransition(order.financialStatus,nextStatus);
+              order.financialStatus=nextStatus;
+              order.updatedAt=ch.updatedAt;
+              order.history.unshift({id:`ohist-${crypto.randomUUID()}`,action:`وصول چک ${ch.chequeNumber||ch.id.slice(0,6)} و بازبینی وضعیت مالی سفارش`,actor:ctx.user.fullName,timestamp:formatPersianDateTime()});
+            }
+          }
+        }
+        const parentPayment=ch.paymentId?d.payments.find(p=>p.id===ch.paymentId):undefined;
+        const linkedOrderForProforma=ch.orderId?d.orders.find(o=>o.id===ch.orderId):undefined;
+        const linkedProformaId=parentPayment?.proformaId||linkedOrderForProforma?.proformaId;
+        if(linkedProformaId){
+          const pf=d.proformas.find(p=>p.id===linkedProformaId);
+          if(pf&&pf.status!=='final_invoice_issued'&&pf.status!=='payment_completed'){
+            const settled=linkedOrderForProforma
+              ? orderFinancialEvidence(linkedOrderForProforma,d.payments,d.creditReservations,d.cheques).verifiedPaidRials
+              : verifiedSettlementTotal(d.payments,d.cheques,p=>p.proformaId===pf.id&&p.contactId===pf.contactId);
+            const payable=rialValue(pf.payableAmount,pf.currency);
+            if(payable!==null&&settled>=payable&&(!linkedOrderForProforma||linkedOrderForProforma.financialStatus==='paid')){
+              const transitionErr=validateProformaStatusTransition(pf.status as any,'payment_completed');
+              if(!transitionErr){
+                pf.status='payment_completed';
+                pf.paidAmount=pf.currency==='TOMAN'?settled/10:settled;
+                pf.paidAt=formatPersianDateTime();
+                pf.paymentReference=ch.chequeNumber||parentPayment?.code||ch.id;
+                pf.updatedAt=ch.updatedAt;
+              }
+            }else{
+              pf.paidAmount=pf.currency==='TOMAN'?settled/10:settled;
+              pf.updatedAt=ch.updatedAt;
+            }
+          }
+        }
       }
-
       appendSecurityAuditLogInDb(d, {
         userId: ctx.user.id,
         userName: ctx.user.fullName,
@@ -598,14 +681,33 @@ export function createFinanceSupplyRouter(): Router {
     }
     const numAmt = Math.round(Number(amount) || 0);
     if (numAmt <= 0) return res.status(400).json({ ok: false, error: 'مبلغ رزرو اعتبار نامعتبر است.' });
+    const pendingOrderFinance=relatedOrder&&hasUnsettledOrderFinance(relatedOrder,db.payments,db.cheques);
+    const pendingProformaFinance=relatedProforma&&(
+      db.payments.some(p=>p.proformaId===relatedProforma.id&&p.contactId===contact.id&&p.verificationStatus==='pending')||
+      db.cheques.some(ch=>(ch.status==='pending'||ch.status==='overdue')&&ch.paymentId&&
+        db.payments.some(p=>p.id===ch.paymentId&&p.proformaId===relatedProforma.id&&p.contactId===contact.id))
+    );
+    const pendingFinance=Boolean(pendingOrderFinance||pendingProformaFinance);
+    if(pendingFinance){
+      return res.status(409).json({ok:false,code:'FINANCE_EVIDENCE_PENDING',error:'پیش از رزرو اعتبار، دریافت‌های در انتظار تأیید و چک‌های وصول‌نشده همین سند باید تعیین تکلیف شوند.'});
+    }
 
-    const linkedAmount=relatedOrder?.payableAmount??relatedProforma?.payableAmount??0;
+    const orderEvidence=relatedOrder
+      ? orderFinancialEvidence(relatedOrder,db.payments,db.creditReservations,db.cheques)
+      : null;
+    const payableRials=orderEvidence?.payableRials??(relatedProforma?rialValue(relatedProforma.payableAmount,relatedProforma.currency)??0:0);
+    const alreadyPaidRials=orderEvidence?.verifiedPaidRials??(relatedProforma
+      ? verifiedSettlementTotal(db.payments,db.cheques,p=>p.proformaId===relatedProforma.id&&p.contactId===contact.id)
+      : 0);
+    const requestedRials=rialValue(numAmt,currency);
+    const remainingRials=Math.max(0,payableRials-alreadyPaidRials);
     const existing=db.creditReservations.filter(r=>r.status==='reserved'&&(
       (orderId&&r.orderId===orderId)||(proformaId&&r.proformaId===proformaId)||
       (relatedOrder?.proformaId&&r.proformaId===relatedOrder.proformaId)));
-    if(existing.length||numAmt!==linkedAmount||(relatedOrder&&relatedOrder.paymentMethod!=='credit')||
-      (relatedProforma&&relatedProforma.selectedPaymentMethod!=='credit')){
-      return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_AMOUNT_INVALID',error:'رزرو تکراری یا مبلغ نامنطبق با سند اعتباری مجاز نیست.'});
+    if(existing.length||requestedRials===null||remainingRials<=0||requestedRials!==remainingRials||
+      (relatedOrder&&!['credit','mixed'].includes(String(relatedOrder.paymentMethod)))||
+      (relatedProforma&&!['credit','mixed'].includes(String(relatedProforma.selectedPaymentMethod)))){
+      return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_AMOUNT_INVALID',error:'رزرو اعتبار باید دقیقاً مانده تسویه‌نشده سند پس از پرداخت‌های تأییدشده باشد؛ رزرو تکراری یا مبلغ نامنطبق مجاز نیست.',remainingRials});
     }
     // Available credit must cover this reservation after active reservations (not only the profile limit).
     const activeReservationTotal = db.creditReservations
@@ -638,16 +740,62 @@ export function createFinanceSupplyRouter(): Router {
       updatedAt: now,
     };
 
+    let reservationError:string|null=null;
     crmRepo.update((d) => {
-      d.creditReservations.unshift(resv);
-      if (orderId) {
-        const ord = d.orders.find((o) => o.id === orderId);
-        if (ord) {
-          assertFinancialTransition(ord.financialStatus, 'credit_approved');
-          ord.financialStatus = 'credit_approved';
-          ord.updatedAt = now;
-        }
+      const currentContact=d.contacts.find(c=>c.id===contact.id);
+      const currentOrder=orderId?d.orders.find(o=>o.id===orderId):undefined;
+      const currentProforma=proformaId?d.proformas.find(p=>p.id===proformaId):undefined;
+      if(!currentContact||(orderId&&!currentOrder)||(proformaId&&!currentProforma)||
+        (currentOrder&&currentOrder.contactId!==currentContact.id)||
+        (currentProforma&&currentProforma.contactId!==currentContact.id)||
+        (currentOrder&&!['confirmed','in_progress'].includes(currentOrder.status))||
+        (currentOrder&&currentOrder.currency!==currency)||(currentProforma&&currentProforma.currency!==currency)||
+        (currentOrder&&!['credit','mixed'].includes(currentOrder.paymentMethod))||
+        (currentProforma&&!['credit','mixed'].includes(currentProforma.selectedPaymentMethod))||
+        !currentContact.paymentProfile?.allowedMethods?.includes('credit')||
+        (currentOrder&&currentProforma&&currentOrder.proformaId!==currentProforma.id)){
+        reservationError='مشتری یا سند فروش در زمان رزرو تغییر کرده است؛ دوباره بررسی کنید.';return;
       }
+      const pendingOrder=currentOrder&&hasUnsettledOrderFinance(currentOrder,d.payments,d.cheques);
+      const pendingProforma=currentProforma&&(
+        d.payments.some(p=>p.proformaId===currentProforma.id&&p.contactId===currentContact.id&&p.verificationStatus==='pending')||
+        d.cheques.some(ch=>(ch.status==='pending'||ch.status==='overdue')&&ch.paymentId&&
+          d.payments.some(p=>p.id===ch.paymentId&&p.proformaId===currentProforma.id&&p.contactId===currentContact.id))
+      );
+      const alreadyReserved=d.creditReservations.some(r=>r.status==='reserved'&&
+        ((orderId&&r.orderId===orderId)||(proformaId&&r.proformaId===proformaId)||
+          (currentOrder?.proformaId&&r.proformaId===currentOrder.proformaId)));
+      const liveEvidence=currentOrder
+        ? orderFinancialEvidence(currentOrder,d.payments,d.creditReservations,d.cheques)
+        : null;
+      const livePayable=liveEvidence?.payableRials??(currentProforma?rialValue(currentProforma.payableAmount,currentProforma.currency)??0:0);
+      const livePaid=liveEvidence?.verifiedPaidRials??(currentProforma
+        ? verifiedSettlementTotal(d.payments,d.cheques,p=>p.proformaId===currentProforma.id&&p.contactId===currentContact.id)
+        : 0);
+      const liveRemaining=Math.max(0,livePayable-livePaid);
+      const liveActiveReservations=d.creditReservations.filter(r=>r.contactId===currentContact.id&&r.status==='reserved')
+        .reduce((sum,r)=>sum+(Number(r.amount)||0),0);
+      const liveAvailableCredit=availableCredit({
+        creditLimit:Number(currentContact.paymentProfile?.creditLimit)||0,
+        creditUsed:Number(currentContact.paymentProfile?.creditUsed)||0,
+        currentDebt:Number(currentContact.currentDebt)||0,
+        activeReservationTotal:liveActiveReservations,
+      });
+      if(pendingOrder||pendingProforma||alreadyReserved||requestedRials===null||liveRemaining<=0||
+        requestedRials!==liveRemaining||numAmt>liveAvailableCredit){
+        reservationError='وضعیت مالی، مانده سفارش یا اعتبار مشتری همزمان تغییر کرده است؛ رزرو مجدداً محاسبه و ارسال شود.';return;
+      }
+      resv.customerName=currentContact.name;
+      if(currentOrder){
+        const nextReservations=[resv,...d.creditReservations];
+        const evidence=orderFinancialEvidence(currentOrder,d.payments,nextReservations,d.cheques);
+        const nextStatus=financialStatusFromEvidence(evidence);
+        try{assertFinancialTransition(currentOrder.financialStatus,nextStatus);}
+        catch(error){reservationError=(error as Error).message;return;}
+        currentOrder.financialStatus=nextStatus;
+        currentOrder.updatedAt=now;
+      }
+      d.creditReservations.unshift(resv);
       appendSecurityAuditLogInDb(d, {
         userId: ctx.user.id,
         userName: ctx.user.fullName,
@@ -655,11 +803,61 @@ export function createFinanceSupplyRouter(): Router {
         module: 'finance',
         entityId: resv.id,
         status: 'success',
-        details: `رزرو اعتبار ${numAmt.toLocaleString()} برای ${contact.name}`,
+        details: `رزرو اعتبار ${numAmt.toLocaleString()} برای ${currentContact.name}`,
       });
     });
 
+    if(reservationError)return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_REVALIDATION_FAILED',error:reservationError});
     res.status(201).json({ ok: true, data: resv });
+  });
+
+  router.patch('/api/crm/finance/credit-reservations/:id/release', requireStaffAuth, (req,res)=>{
+    const ctx=req.staffAuth!;
+    const allowed=ctx.isSuperAdmin||ctx.commercialLimits.canApproveCredit||hasStaffPermission(ctx,'finance','approve_credit');
+    if(!allowed)return res.status(403).json({ok:false,code:'CREDIT_RELEASE_FORBIDDEN',error:'آزادسازی رزرو اعتبار فقط با مجوز تأیید اعتبار مالی مجاز است.'});
+    const reason=String(req.body?.reason||'').trim();
+    if(reason.length<5)return res.status(400).json({ok:false,code:'CREDIT_RELEASE_REASON_REQUIRED',error:'علت آزادسازی رزرو اعتبار را با حداقل پنج نویسه ثبت کنید.'});
+    const before=crmRepo.read();
+    const existing=before.creditReservations.find(r=>r.id===req.params.id);
+    if(!existing)return res.status(404).json({ok:false,code:'CREDIT_RESERVATION_NOT_FOUND',error:'رزرو اعتبار یافت نشد.'});
+    if(existing.status==='released')return res.json({ok:true,data:existing,deduplicated:true});
+    if(existing.status!=='reserved')return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_NOT_ACTIVE',error:'فقط رزرو فعال قابل آزادسازی است.'});
+    const linkedOrder=existing.orderId?before.orders.find(o=>o.id===existing.orderId):undefined;
+    if(existing.orderId&&!linkedOrder)return res.status(409).json({ok:false,code:'CREDIT_ORDER_NOT_FOUND',error:'سفارش مرجع رزرو اعتبار پیدا نشد.'});
+    if(linkedOrder&&(linkedOrder.items.some(item=>Number(item.shippedQuantity||0)>0)||
+      before.shipments.some(sh=>sh.orderId===linkedOrder.id&&['in_transit','delivered'].includes(sh.status)))){
+      return res.status(409).json({ok:false,code:'CREDIT_RELEASE_AFTER_DISPATCH_FORBIDDEN',error:'پس از خروج فیزیکی کالا، آزادسازی اعتبار بدون رسیدگی مالی و اصلاح سند مجاز نیست.'});
+    }
+    const now=new Date().toISOString();
+    let updated!:CreditReservationRecord;
+    let releaseError:{code:string;message:string}|null=null;
+    crmRepo.update(d=>{
+      const reservation=d.creditReservations.find(r=>r.id===existing.id);
+      if(!reservation){releaseError={code:'CREDIT_RESERVATION_NOT_FOUND',message:'رزرو اعتبار دیگر در دسترس نیست.'};return;}
+      if(reservation.status==='released'){updated=reservation;return;}
+      if(reservation.status!=='reserved'){releaseError={code:'CREDIT_RESERVATION_NOT_ACTIVE',message:'وضعیت رزرو همزمان تغییر کرده است.'};return;}
+      const order=reservation.orderId?d.orders.find(o=>o.id===reservation.orderId):undefined;
+      if(reservation.orderId&&!order){releaseError={code:'CREDIT_ORDER_NOT_FOUND',message:'سفارش مرجع رزرو اعتبار پیدا نشد.'};return;}
+      if(order&&(order.items.some(item=>Number(item.shippedQuantity||0)>0)||
+        d.shipments.some(sh=>sh.orderId===order.id&&['in_transit','delivered'].includes(sh.status)))){
+        releaseError={code:'CREDIT_RELEASE_AFTER_DISPATCH_FORBIDDEN',message:'پس از خروج فیزیکی کالا، آزادسازی اعتبار بدون رسیدگی مالی و اصلاح سند مجاز نیست.'};return;
+      }
+      reservation.status='released';
+      reservation.note=[reservation.note, 'آزادسازی: '+reason].filter(Boolean).join(' · ');
+      reservation.updatedAt=now;
+      if(order){
+        const evidence=orderFinancialEvidence(order,d.payments,d.creditReservations,d.cheques);
+        const nextStatus=financialStatusFromEvidence(evidence);
+        assertFinancialTransition(order.financialStatus,nextStatus);
+        order.financialStatus=nextStatus;
+        order.updatedAt=now;
+        order.history.unshift({id:'ohist-'+crypto.randomUUID(),action:'آزادسازی رزرو اعتبار '+reservation.id,actor:ctx.user.fullName,timestamp:formatPersianDateTime(),note:reason});
+      }
+      appendSecurityAuditLogInDb(d,{userId:ctx.user.id,userName:ctx.user.fullName,action:'credit_reservation_released',module:'finance',entityId:reservation.id,status:'success',reason,details:'آزادسازی رزرو اعتبار پس از بازبینی مالی'});
+      updated=reservation;
+    });
+    if(releaseError)return res.status(409).json({ok:false,code:releaseError.code,error:releaseError.message});
+    res.json({ok:true,data:updated});
   });
 
   // Issue final invoice from an Order (strictly checks financial approval & prevents duplicate invoice)
@@ -979,7 +1177,7 @@ export function createFinanceSupplyRouter(): Router {
       order,
       proforma: order.proformaId ? db.proformas.find((p) => p.id === order.proformaId) : undefined,
       hasActiveShipments: false,
-      evidence: orderFinancialEvidence(order, db.payments, db.creditReservations),
+      evidence: orderFinancialEvidence(order, db.payments, db.creditReservations, db.cheques),
     });
     const requestedItems = Array.isArray(items) && items.length > 0 ? items : order.items
       .filter((line) => Number(line.quantity) - Number(line.shippedQuantity || 0) > 0)
@@ -1025,7 +1223,7 @@ export function createFinanceSupplyRouter(): Router {
       order,
       proforma: order.proformaId ? db.proformas.find((p) => p.id === order.proformaId) : undefined,
       hasActiveShipments: false,
-      evidence: orderFinancialEvidence(order, db.payments, db.creditReservations),
+      evidence: orderFinancialEvidence(order, db.payments, db.creditReservations, db.cheques),
     });
     const now = new Date().toISOString();
     let created!: ShipmentRecord;
@@ -1037,7 +1235,7 @@ export function createFinanceSupplyRouter(): Router {
         order: targetOrd,
         proforma: targetOrd.proformaId ? d.proformas.find((p) => p.id === targetOrd.proformaId) : undefined,
         hasActiveShipments: false,
-        evidence: orderFinancialEvidence(targetOrd, d.payments, d.creditReservations),
+        evidence: orderFinancialEvidence(targetOrd, d.payments, d.creditReservations, d.cheques),
       };
       assertExitOrderAndFinance(exitCtx);
       assertExitWarehouseReserved(exitCtx);
@@ -1132,7 +1330,7 @@ export function createFinanceSupplyRouter(): Router {
       return res.status(404).json({ ok: false, error: 'مرسوله یافت نشد.' });
     }
     const patch = req.body || {};
-    const wasAlreadyDelivered = existingShipment.status === 'delivered';
+    if(patch.status==='delivered')return res.status(409).json({ok:false,code:'DELIVERY_EVIDENCE_REQUIRED',error:'تحویل قطعی باید از مسیر ثبت مدرک، زمان و مقدار واقعی تحویل انجام شود.'});
     const allowedTransitions: Record<string, string[]> = {
       preparing: ['ready', 'delayed', 'cancelled'],
       ready: existingShipment.method === 'in_person_pickup' ? ['delivered', 'delayed', 'cancelled'] : ['in_transit', 'delayed', 'cancelled'],
@@ -1151,18 +1349,6 @@ export function createFinanceSupplyRouter(): Router {
       !(patch.trackingCode || existingShipment.trackingCode) ) {
       return res.status(400).json({ ok: false, code: 'SHIPMENT_TRACKING_REQUIRED', error: 'پیش از حرکت مرسوله، کد رهگیری واقعی ثبت شود.' });
     }
-    if (patch.status === 'delivered' && existingShipment.status !== 'delivered') {
-      const linkedOrder = db.orders.find((order) => order.id === existingShipment.orderId);
-      if (!linkedOrder || !hasFinancialClearance(linkedOrder, orderFinancialEvidence(linkedOrder, db.payments, db.creditReservations))) {
-        return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'تحویل فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
-      }
-      for (const shipItem of existingShipment.items || []) {
-        const line = linkedOrder.items.find((item) => item.id === shipItem.orderItemId);
-        if (!line || Number(line.shippedQuantity || 0) + Number(shipItem.quantity) > Number(line.quantity)) {
-          return res.status(409).json({ ok: false, code: 'SHIPMENT_QUANTITY_EXCEEDED', error: 'تعداد تحویل این مرسوله با باقیماندهٔ سفارش سازگار نیست.' });
-        }
-      }
-    }
     const now = new Date().toISOString();
     let updated!: ShipmentRecord;
     crmRepo.update((d) => {
@@ -1174,14 +1360,9 @@ export function createFinanceSupplyRouter(): Router {
         assertShipmentExitCheckPassed(shp.id, exitChecks);
         const linked = d.orders.find(o=>o.id===shp.orderId);
         if(!linked) throw new OrderWorkflowError(409,'ORDER_NOT_FOUND','سفارش مرسوله یافت نشد.');
-        const exitCtx={order:linked,hasActiveShipments:true,evidence:orderFinancialEvidence(linked,d.payments,d.creditReservations)};
+        const exitCtx={order:linked,hasActiveShipments:true,evidence:orderFinancialEvidence(linked,d.payments,d.creditReservations,d.cheques)};
         assertExitOrderAndFinance(exitCtx);
         assertExitWarehouseReserved(exitCtx);
-      }
-      if (p.status === 'delivered' && !wasAlreadyDelivered) {
-        const deliveredOrder = d.orders.find((o) => o.id === shp.orderId);
-        if (!deliveredOrder) throw new OrderWorkflowError(409, 'ORDER_NOT_FOUND', 'سفارش مرسوله یافت نشد.');
-        assertFinancialClearance(deliveredOrder, orderFinancialEvidence(deliveredOrder, d.payments, d.creditReservations));
       }
       if (p.status !== undefined) shp.status = p.status;
       if (p.trackingCode !== undefined) shp.trackingCode = String(p.trackingCode);
@@ -1196,22 +1377,7 @@ export function createFinanceSupplyRouter(): Router {
 
       const ord = d.orders.find((o) => o.id === shp.orderId);
       if (ord) {
-        if (shp.status === 'delivered' && !wasAlreadyDelivered) {
-          for (const shipItem of shp.items) {
-            const line = ord.items.find((item) => item.id === shipItem.orderItemId);
-            if (!line) continue; // Prevalidated against the linked order before entering the transaction.
-            line.shippedQuantity = Number(line.shippedQuantity || 0) + Number(shipItem.quantity);
-            if (!ord.finalInvoiceId) {
-              const catalogItem = d.priceListItems.find((item) =>
-                (shipItem.sku && item.sku.toLowerCase() === shipItem.sku.toLowerCase()) || item.title.trim() === shipItem.title.trim()
-              );
-              if (catalogItem) {
-                catalogItem.stockQuantity = Math.max(0, (Number(catalogItem.stockQuantity) || 0) - shipItem.quantity);
-                catalogItem.updatedAt = now;
-              }
-            }
-          }
-        }
+        // shippedQuantity and physical stock are committed once by dispatchShipment; delivery only records proof.
         if (shp.status === 'ready') {
           assertShippingTransition(ord.shippingStatus, 'ready_to_ship');
           ord.shippingStatus = 'ready_to_ship';
@@ -1224,22 +1390,6 @@ export function createFinanceSupplyRouter(): Router {
         } else if (shp.status === 'delayed') {
           assertShippingTransition(ord.shippingStatus, 'delayed');
           ord.shippingStatus = 'delayed';
-        } else if (shp.status === 'delivered') {
-          const allShipped = ord.items.every((li) => (li.shippedQuantity || 0) >= li.quantity);
-          const nextShipping = allShipped ? 'delivered' : 'partially_shipped';
-          assertShippingTransition(ord.shippingStatus, nextShipping);
-          ord.shippingStatus = nextShipping;
-          if (allShipped) {
-            ord.actualDeliveryDate = shp.actualDeliveredDate;
-            const evidence = orderFinancialEvidence(ord, d.payments, d.creditReservations);
-            assertOrderStatusTransition({
-              order: ord,
-              proforma: ord.proformaId ? d.proformas.find((p) => p.id === ord.proformaId) : undefined,
-              hasActiveShipments: false,
-              evidence,
-            }, hasFinancialClearance(ord, evidence) ? 'completed' : ord.status);
-            if (hasFinancialClearance(ord, evidence)) ord.status = 'completed';
-          }
         }
         ord.updatedAt = now;
       }
@@ -1253,7 +1403,7 @@ export function createFinanceSupplyRouter(): Router {
   });
 
   const physicalReturn=(type:string)=>['partial_return','full_return','exchange'].includes(type);
-  router.post('/api/crm/returns', requireStaffAuth, requirePermission('returns', 'create'), (req, res) => {
+  router.post('/api/crm/returns', requireStaffAuth, requirePermission('returns', 'create'), async(req, res) => {
     const ctx=req.staffAuth!;
     const {type='partial_return',orderId,proformaId,invoiceId,contactId,customerName,items=[],reasonCategory='mismatch',
       reasonDetails='',technicalInspectionNote,refundAmount}=req.body||{};
@@ -1282,16 +1432,9 @@ export function createFinanceSupplyRouter(): Router {
         const quantity=Number(raw?.quantity);
         if(!sku||matches.length!==1||!line||seen.has(sku)||!Number.isSafeInteger(quantity)||quantity<1)
           return res.status(400).json({ok:false,code:'RETURN_ITEM_INVALID',error:'هر قلم مرجوعی باید به‌صورت یکتا از همین سفارش انتخاب شود.'});
-        const pending=db.returns.filter(r=>r.orderId===order.id&&r.quantityApplied===false&&['open','inspecting','approved'].includes(r.status))
-          .flatMap(r=>r.items).filter(item=>item.sku===sku).reduce((s,item)=>s+Number(item.quantity||0),0);
-        const remaining=Number(line.shippedQuantity||0)-Number(line.returnedQuantity||0)-pending;
-        if(quantity>remaining)return res.status(409).json({ok:false,code:'RETURN_QUANTITY_EXCEEDED',error:'تعداد مرجوعی از اقلام تحویل‌شده و مرجوع‌نشده بیشتر است.'});
+        // Authoritative delivered quantity and competing pending claims are checked under the PostgreSQL SKU lock below.
         seen.add(sku);
         normalizedItems.push({sku,title:line.title,quantity,unitPrice:line.unitPrice});
-      }
-      if(type==='full_return'&&order.items.some(li=>Number(li.shippedQuantity)!==Number(li.quantity)||
-        Number(normalizedItems.find(item=>item.sku===li.sku)?.quantity||0)!==Number(li.quantity)-Number(li.returnedQuantity||0))){
-        return res.status(409).json({ok:false,code:'RETURN_FULL_QUANTITY_REQUIRED',error:'مرجوعی کامل فقط برای تمام اقلام باقی‌مانده سفارش کاملاً تحویل‌شده امکان‌پذیر است.'});
       }
     }else if(type==='order_cancel'&&order&&(order.financialStatus!=='unpaid'||order.finalInvoiceId||
       order.items.some(li=>Number(li.shippedQuantity||0)>0)||db.shipments.some(s=>s.orderId===order.id&&s.status!=='cancelled'))){
@@ -1306,12 +1449,21 @@ export function createFinanceSupplyRouter(): Router {
     if(!Number.isSafeInteger(requestedRefund)||requestedRefund<0||requestedRefund>maximum){
       return res.status(400).json({ok:false,code:'RETURN_REFUND_INVALID',error:'مبلغ پیشنهادی بازگشت باید نامنفی و حداکثر در محدوده مبلغ کالای انتخاب‌شده باشد.'});
     }
+    const returnId='ret-'+crypto.randomUUID();
+    if(physicalReturn(type)){
+      if(!databaseEnabled())return res.status(503).json({ok:false,code:'RETURN_WAREHOUSE_DATABASE_REQUIRED',error:'درخواست مرجوعی فیزیکی بدون دفتر تراکنشی PostgreSQL مجاز نیست.'});
+      try{
+        await transaction(client=>claimCustomerReturn(client,{returnId,orderId:String(order!.id),contactId:String(order!.contactId||''),items:normalizedItems.map(item=>({sku:item.sku,quantity:item.quantity})),actorUserId:ctx.user.id,actorName:ctx.user.fullName,fullReturn:type==='full_return'}));
+      }catch(error:any){
+        return res.status(error?.status||503).json({ok:false,code:error?.code||'RETURN_CLAIM_FAILED',error:error?.message||'رزرو مقدار تحویل‌شده برای مرجوعی انجام نشد.'});
+      }
+    }
     const now=new Date().toISOString();
     let created!:ReturnRequestRecord;
     crmRepo.update(d=>{
       const ord=order?d.orders.find(o=>o.id===order.id):undefined;
       const seq=d.returns.length+9001;
-      created={id:'ret-'+crypto.randomUUID(),code:'RET-'+seq,type,orderId:ord?.id,orderNumber:ord?.orderNumber,
+      created={id:returnId,code:'RET-'+seq,type,orderId:ord?.id,orderNumber:ord?.orderNumber,
         proformaId:proforma?.id||ord?.proformaId,invoiceId:ord?.finalInvoiceId,contactId:ord?.contactId??proforma?.contactId,
         customerName:String(ord?.customerName||proforma?.buyer.name||customerName||'مشتری').trim(),
         items:normalizedItems,reasonCategory,reasonDetails:String(reasonDetails).trim(),
@@ -1330,13 +1482,74 @@ export function createFinanceSupplyRouter(): Router {
     res.status(201).json({ok:true,data:created});
   });
 
-  router.patch('/api/crm/returns/:id', requireStaffAuth, requirePermission('returns', 'approve'), (req, res) => {
+  router.post('/api/crm/returns/:id/warehouse-receipt',requireStaffAuth,requirePermission('returns', 'edit'),async(req,res)=>{
+    const ctx=req.staffAuth!;
+    if(!databaseEnabled())return res.status(503).json({ok:false,code:'RETURN_WAREHOUSE_DATABASE_REQUIRED',error:'دریافت کالای مرجوعی بدون پایگاه داده عملیاتی انبار مجاز نیست.'});
+    const db=crmRepo.read(),existing=db.returns.find(r=>r.id===req.params.id);
+    if(!existing)return res.status(404).json({ok:false,code:'RETURN_NOT_FOUND',error:'درخواست مرجوعی یافت نشد.'});
+    const visibleContacts=new Set(filterRecordsByDataScope(ctx,db.contacts,db).map(c=>String(c.id)));
+    const visibleOrders=new Set(filterRecordsByDataScope(ctx,db.orders,db).map(o=>String(o.id)));
+    if(!existing.contactId||!visibleContacts.has(String(existing.contactId))||(existing.orderId&&!visibleOrders.has(String(existing.orderId))))
+      return res.status(404).json({ok:false,code:'RETURN_NOT_FOUND',error:'درخواست مرجوعی یافت نشد.'});
+    if(!physicalReturn(existing.type)||!existing.orderId||!existing.contactId||existing.quantityApplied===undefined)
+      return res.status(409).json({ok:false,code:'RETURN_WAREHOUSE_LINK_INVALID',error:'مرجوعی فیزیکی باید به سفارش و مشتری معتبر و درخواست جدید متصل باشد.'});
+    const order=db.orders.find(o=>o.id===existing.orderId&&o.contactId===existing.contactId);
+    if(!order)return res.status(409).json({ok:false,code:'RETURN_ORDER_LINK_INVALID',error:'سفارش مرجع با مشتری درخواست تطبیق ندارد.'});
+    const items:{sku:string;quantity:number}[]=[];
+    for(const item of existing.items){
+      const lines=order.items.filter(line=>line.sku===item.sku);
+      if(lines.length!==1)return res.status(409).json({ok:false,code:'RETURN_ORDER_LINE_AMBIGUOUS',error:'قلم مرجوعی در سفارش یکتا نیست؛ دریافت انبار متوقف شد.'});
+      items.push({sku:item.sku,quantity:item.quantity});
+    }
+    try{
+      const prior=await transaction(client=>readCustomerReturnReceipt(client,{returnId:existing.id,items}));
+      if(prior)return res.json({ok:true,data:{...prior,deduplicated:true}});
+      if(existing.status!=='approved')return res.status(409).json({ok:false,code:'RETURN_APPROVAL_REQUIRED',error:'ابتدا درخواست مرجوعی باید توسط مسئول مجاز تأیید شود.'});
+      const receipt=await transaction(client=>receiveCustomerReturn(client,{returnId:existing.id,orderId:existing.orderId!,contactId:existing.contactId!,items,actorUserId:ctx.user.id,actorName:ctx.user.fullName}));
+      const confirmed=await transaction(client=>readCustomerReturnReceipt(client,{returnId:existing.id,items}));
+      if(!confirmed)return res.status(503).json({ok:false,code:'RETURN_RECEIPT_CONFIRMATION_FAILED',error:'رسید انبار پس از ثبت قابل تأیید نیست؛ تکمیل مرجوعی متوقف شد.'});
+      const now=new Date().toISOString();
+      let updated!:ReturnRequestRecord;
+      let conflict=false;
+      crmRepo.update(d=>{
+        const live=d.returns.find(r=>r.id===existing.id);
+        if(!live){conflict=true;return;}
+        if(live.status!=='approved'||live.quantityApplied!==false){conflict=true;return;}
+        // Receipt evidence lives in the PostgreSQL stock ledger and quarantine reservation.
+        // These response-only fields are intentionally not treated as persisted CRM columns.
+        live.warehouseReceiptAt=confirmed.receivedAt;
+        live.warehouseReceiptItems=confirmed.items;
+        live.updatedAt=now;updated=live;
+        appendSecurityAuditLogInDb(d,{userId:ctx.user.id,userName:ctx.user.fullName,action:'customer_return_received',module:'returns',entityId:live.id,status:'success',details:'دریافت فیزیکی مرجوعی '+live.code+' و انتقال به قرنطینه انبار'});
+        appendCustomerEventInDb(d,{contactId:live.contactId!,eventType:'support',title:'دریافت فیزیکی مرجوعی '+live.code,details:'کالا در قرنطینه انبار ثبت شد و تا پایان بازرسی قابل فروش نیست.',actor:ctx.user.fullName,sourceSystem:'crm'});
+      });
+      if(conflict)return res.status(409).json({ok:false,code:'RETURN_STATE_CHANGED',error:'وضعیت درخواست همزمان تغییر کرده است؛ رسید انبار ثبت شده و باید پرونده را تازه‌سازی کنید.'});
+      return res.json({ok:true,data:{...updated,receivedAt:confirmed.receivedAt,items:confirmed.items,deduplicated:receipt.items.length>0&&receipt.items.every((item:any)=>item.deduplicated===true)}});
+    }catch(error:any){
+      return res.status(error?.status||503).json({ok:false,code:error?.code||'RETURN_WAREHOUSE_RECEIPT_FAILED',error:error?.message||'ثبت دریافت و قرنطینه مرجوعی انجام نشد.'});
+    }
+  });
+
+  router.patch('/api/crm/returns/:id', requireStaffAuth, requirePermission('returns', 'approve'), async(req, res) => {
     const ctx=req.staffAuth!;
     const db=crmRepo.read();
     const existing=db.returns.find(r=>r.id===req.params.id);
     if(!existing)return res.status(404).json({ok:false,error:'درخواست مرجوعی یافت نشد.'});
     const p=req.body||{};
     const nextStatus=p.status??existing.status;
+    if(nextStatus==='rejected'&&physicalReturn(existing.type)&&databaseEnabled()){
+      try{
+        const alreadyReceived=await transaction(client=>readCustomerReturnReceipt(client,{returnId:existing.id,items:existing.items}));
+        if(alreadyReceived)return res.status(409).json({ok:false,code:'RETURN_ALREADY_RECEIVED_INSPECTION_REQUIRED',error:'کالای مرجوعی فیزیکی دریافت و قرنطینه شده است؛ رد مستقیم درخواست مجاز نیست و باید نتیجه بازرسی و تعیین تکلیف ثبت شود.'});
+      }catch(error:any){return res.status(error?.status||503).json({ok:false,code:error?.code||'RETURN_RECEIPT_EVIDENCE_READ_FAILED',error:'مدرک دریافت مرجوعی قابل بررسی نیست؛ تصمیم رد متوقف شد.'});}
+    }
+    const needsReceiptEvidence=nextStatus==='completed'&&physicalReturn(existing.type)&&!existing.quantityApplied;
+    if(needsReceiptEvidence&&!databaseEnabled())return res.status(503).json({ok:false,code:'RETURN_WAREHOUSE_DATABASE_REQUIRED',error:'تکمیل مرجوعی فیزیکی بدون دفتر انبار PostgreSQL مجاز نیست.'});
+    let receiptEvidence:Awaited<ReturnType<typeof readCustomerReturnReceipt>>=null;
+    if(needsReceiptEvidence){
+      try{receiptEvidence=await transaction(client=>readCustomerReturnReceipt(client,{returnId:existing.id,items:existing.items}));}
+      catch(error:any){return res.status(error?.status||503).json({ok:false,code:error?.code||'RETURN_RECEIPT_EVIDENCE_READ_FAILED',error:error?.message||'مدرک دریافت انبار قابل بررسی نیست؛ تکمیل مرجوعی متوقف شد.'});}
+    }
     const nextResolution=p.resolution??existing.resolution;
     const transitions:Record<string,string[]>={open:['inspecting','approved','rejected'],inspecting:['approved','rejected'],approved:['completed','rejected'],completed:[],rejected:[]};
     if(!['pending','exchange','refund_requested','accounting_credit_note','rejected'].includes(nextResolution)||
@@ -1359,6 +1572,7 @@ export function createFinanceSupplyRouter(): Router {
     const priorOrder=existing.orderId?db.orders.find(o=>o.id===existing.orderId):undefined;
     const priorProforma=existing.proformaId?db.proformas.find(pf=>pf.id===existing.proformaId):undefined;
     if(nextStatus==='completed'&&physicalReturn(existing.type)&&!existing.quantityApplied){
+      if(!receiptEvidence)return res.status(409).json({ok:false,code:'RETURN_WAREHOUSE_RECEIPT_REQUIRED',error:'ابتدا دریافت فیزیکی کالا در انبار و ثبت قرنطینه را انجام دهید.'});
       if(!String(p.technicalInspectionNote||existing.technicalInspectionNote||'').trim()){
         return res.status(400).json({ok:false,code:'RETURN_RECEIPT_REQUIRED',error:'ثبت توضیحات دریافت و بررسی کالای برگشتی الزامی است.'});
       }
@@ -1381,13 +1595,49 @@ export function createFinanceSupplyRouter(): Router {
     }
     const now=new Date().toISOString();
     let updated!:ReturnRequestRecord;
+    let returnErr:{code:string;message:string}|null=null;
     crmRepo.update(d=>{
-      const ret=d.returns.find(r=>r.id===existing.id)!;
+      const ret=d.returns.find(r=>r.id===existing.id);
+      if(!ret){returnErr={code:'RETURN_NOT_FOUND',message:'درخواست مرجوعی دیگر در دسترس نیست.'};return;}
+      if(ret.status!==existing.status||ret.quantityApplied!==existing.quantityApplied){
+        returnErr={code:'RETURN_STATE_CHANGED',message:'وضعیت درخواست همزمان تغییر کرده است؛ پرونده را تازه‌سازی و دوباره بررسی کنید.'};return;
+      }
+      const liveTransitions:Record<string,string[]>={open:['inspecting','approved','rejected'],inspecting:['approved','rejected'],approved:['completed','rejected'],completed:[],rejected:[]};
+      if(nextStatus!==ret.status&&!(liveTransitions[ret.status]||[]).includes(nextStatus)){
+        returnErr={code:'RETURN_TRANSITION_INVALID',message:'مرحله مرجوعی در زمان ثبت تغییر کرده و این انتقال دیگر مجاز نیست.'};return;
+      }
+      const ord=d.orders.find(o=>o.id===ret.orderId);
+      const pf=ret.proformaId?d.proformas.find(item=>item.id===ret.proformaId):undefined;
+      if(receiptEvidence){ret.warehouseReceiptAt=receiptEvidence.receivedAt;ret.warehouseReceiptItems=receiptEvidence.items;}
+      if(nextStatus==='completed'&&physicalReturn(ret.type)&&!ret.quantityApplied){
+        if(!receiptEvidence&&!ret.warehouseReceiptAt){returnErr={code:'RETURN_WAREHOUSE_RECEIPT_REQUIRED',message:'ابتدا دریافت فیزیکی کالا در انبار و ثبت قرنطینه را انجام دهید.'};return;}
+        if(!String(p.technicalInspectionNote||ret.technicalInspectionNote||'').trim()){
+          returnErr={code:'RETURN_RECEIPT_REQUIRED',message:'ثبت توضیحات دریافت و بررسی کالای برگشتی الزامی است.'};return;
+        }
+        if(!ord){returnErr={code:'RETURN_ORDER_NOT_FOUND',message:'سفارش مرجوعی یافت نشد.'};return;}
+        // PostgreSQL delivery evidence and active return claims are the authoritative quantity guard.
+      }
+      if(nextStatus==='completed'&&ret.type==='order_cancel'){
+        if(!ord||ord.financialStatus!=='unpaid'||ord.finalInvoiceId||
+          ord.items.some(li=>Number(li.shippedQuantity||0)>0)||
+          d.shipments.some(sh=>sh.orderId===ord.id&&sh.status!=='cancelled')){
+          returnErr={code:'ORDER_CANCEL_REVIEW_REQUIRED',message:'شرایط سفارش تغییر کرده و لغو مستقیم مجاز نیست.'};return;
+        }
+        try{
+          assertOrderStatusTransition({order:ord,proforma:undefined,hasActiveShipments:d.shipments.some(sh=>sh.orderId===ord.id&&sh.status!=='cancelled'&&sh.status!=='delivered')},'cancelled');
+        }catch(error){
+          returnErr={code:(error as OrderWorkflowError).code||'ORDER_CANCEL_REVIEW_REQUIRED',message:(error as Error).message};return;
+        }
+      }
+      if(nextStatus==='completed'&&ret.type==='proforma_cancel'&&(!pf||
+        !['inquiry_new','proforma_draft','proforma_sent','revision_requested'].includes(pf.status)||
+        d.orders.some(o=>o.proformaId===pf.id&&o.status!=='cancelled'))){
+        returnErr={code:'PROFORMA_CANCEL_REVIEW_REQUIRED',message:'شرایط پیش‌فاکتور تغییر کرده و لغو مستقیم مجاز نیست.'};return;
+      }
       ret.status=nextStatus;ret.resolution=nextResolution;
       if(p.technicalInspectionNote!==undefined)ret.technicalInspectionNote=String(p.technicalInspectionNote);
       if(p.satisfactionFollowupNote!==undefined)ret.satisfactionFollowupNote=String(p.satisfactionFollowupNote);
       ret.decidedBy=ctx.user.fullName;ret.updatedAt=now;
-      const ord=d.orders.find(o=>o.id===ret.orderId);
       if(ret.status==='completed'){
         if(ord&&physicalReturn(ret.type)&&ret.quantityApplied===false){
           for(const item of ret.items){
@@ -1398,13 +1648,8 @@ export function createFinanceSupplyRouter(): Router {
           ord.history.unshift({id:'ohist-'+crypto.randomUUID(),action:'دریافت واقعی کالای برگشتی '+ret.code,actor:ctx.user.fullName,timestamp:formatPersianDateTime()});
           ord.updatedAt=now;
         }
-        if(ord&&ret.type==='order_cancel'){assertOrderStatusTransition({order:ord,proforma:undefined,hasActiveShipments:d.shipments.some(sh=>sh.orderId===ord.id&&sh.status!=='cancelled'&&sh.status!=='delivered')},'cancelled');ord.status='cancelled';ord.updatedAt=now;}
-        if(ret.type==='proforma_cancel'){
-          const pf=d.proformas.find(pf=>pf.id===ret.proformaId);
-          if(pf){pf.status='rejected';pf.updatedAt=now;}
-        }
-        // Preserve paid commissions and original invoices. Partial adjustments
-        // require manual finance review; no refund or credit note is posted.
+        if(ord&&ret.type==='order_cancel'){ord.status='cancelled';ord.updatedAt=now;}
+        if(ret.type==='proforma_cancel'&&pf){pf.status='rejected';pf.updatedAt=now;}
         if(ord){
           for(const comm of d.commissionRecords.filter(c=>c.orderId===ord.id&&c.status!=='paid')){
             if(ret.type==='full_return'||ret.type==='order_cancel')comm.status='voided_return';
@@ -1420,6 +1665,12 @@ export function createFinanceSupplyRouter(): Router {
       appendSecurityAuditLogInDb(d,{userId:ctx.user.id,userName:ctx.user.fullName,action:'return_decided',module:'returns',
         entityId:ret.id,status:'success',details:'تصمیم مرجوعی '+ret.code+': '+ret.status+' / '+ret.resolution});
     });
+    if(returnErr)return res.status(409).json({ok:false,code:returnErr.code,error:returnErr.message});
+    if(updated.status==='rejected'&&physicalReturn(updated.type)&&updated.orderId&&updated.contactId&&databaseEnabled()){
+      try{await transaction(client=>releaseCustomerReturnClaim(client,{returnId:updated.id,orderId:updated.orderId!,contactId:updated.contactId!,
+        items:updated.items.map(item=>({sku:item.sku,quantity:item.quantity})),actorUserId:ctx.user.id,actorName:ctx.user.fullName,reason:'درخواست مرجوعی رد شد'}));}
+      catch{return res.status(503).json({ok:false,code:'RETURN_CLAIM_RELEASE_PENDING',error:'درخواست رد شد، اما آزادسازی رزرو مرجوعی نیازمند رسیدگی مجدد است.'});}
+    }
     res.json({ok:true,data:updated});
   });
 

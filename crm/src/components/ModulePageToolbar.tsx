@@ -30,7 +30,7 @@ export default function ModulePageToolbar({ config, query, total, totalPages, lo
       <label className="relative block">
         <span className="mb-1 block text-xs font-semibold text-crm-g700">جست‌وجو در {config.title}</span>
         <Search size={15} aria-hidden="true" className="absolute right-3 top-[2.15rem] text-crm-g400" />
-        <input value={query.q} maxLength={120} onChange={(event) => onChange({ q: event.target.value })} placeholder="نام، شماره، شناسه…" className={`${inputClass} pr-9`} />
+        <input value={query.q} maxLength={120} onChange={(event) => onChange({ q: event.target.value })} placeholder={config.module === "orders" ? "شماره سفارش، شماره پیگیری، کد کالا یا مشتری…" : "نام، شماره، شناسه…"} className={`${inputClass} pr-9`} />
       </label>
       {config.filterField && <label className="block">
         <span className="mb-1 block text-xs font-semibold text-crm-g700">{config.filterLabel || 'فیلتر'}</span>

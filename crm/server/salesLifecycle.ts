@@ -26,9 +26,19 @@ export function rialValue(amount: unknown, currency: unknown): number | null {
   return Number.isSafeInteger(rial) ? rial : null;
 }
 
+// Sums integer rial values without JS floating-point overflow. All supported order totals
+// are themselves safe integers, so saturating above MAX_SAFE_INTEGER preserves every
+// settlement decision while never manufacturing a rounded amount.
+export function sumRialValues(values: readonly (number | null)[]): number {
+  const cap=BigInt(Number.MAX_SAFE_INTEGER);
+  let total=0n;
+  for(const value of values)if(value!==null&&Number.isSafeInteger(value)&&value>0)total+=BigInt(value);
+  return Number(total>cap?cap:total);
+}
+
 export function verifiedPaymentTotal(payments: readonly PaymentRecord[], matches: (p: PaymentRecord) => boolean): number {
-  return payments.filter(p => p.verificationStatus === 'approved' && matches(p))
-    .reduce((sum, p) => sum + (rialValue(p.amount, p.currency) ?? 0), 0);
+  return sumRialValues(payments.filter(p => p.verificationStatus === 'approved' && matches(p))
+    .map(p => rialValue(p.amount, p.currency)));
 }
 
 export function orderFinancialStatus(order: Pick<OrderRecord, 'payableAmount' | 'currency'>, verifiedRials: number): OrderRecord['financialStatus'] {

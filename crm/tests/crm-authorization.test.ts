@@ -13,6 +13,8 @@ import {
   scopeCrmResponse,
 } from '../server/authorization.ts';
 import { canEditFinanceSettings, type EffectiveStaffContext } from '../server/auth.ts';
+import { dispatchRealSmsViaGateway } from '../server/smsGateway.ts';
+import { readDossierForzaSummary } from '../server/dossierForzaSummary.ts';
 
 const db = (extra: Record<string, unknown> = {}) => ({
   users: [
@@ -65,6 +67,20 @@ test('bank and payment settings require finance edit permission', () => {
   assert.equal(canEditFinanceSettings(staff('u-finance', 'Finance', { finance: ['view'] })), false);
   assert.equal(canEditFinanceSettings(staff('u-finance', 'Finance', { finance: ['edit'] })), true);
   assert.equal(canEditFinanceSettings(staff('u-sales-a', 'Admin', {}, 'all', true)), true);
+});
+
+test('physical shipment dispatch requires the shipment edit grant and shipment record scope',()=>{
+  const policy=resolveCrmEndpointPolicy('POST','/api/crm/warehouse/shipments/sh-a/dispatch');
+  assert.ok(policy);
+  assert.deepEqual(policy.grants,[{module:'shipping',action:'edit'}]);
+  assert.equal(policy.record,'shipment');
+});
+
+test('proof-backed shipment delivery requires the shipment edit grant and shipment record scope',()=>{
+  const policy=resolveCrmEndpointPolicy('POST','/api/crm/warehouse/shipments/sh-a/deliveries');
+  assert.ok(policy);
+  assert.deepEqual(policy.grants,[{module:'shipping',action:'edit'}]);
+  assert.equal(policy.record,'shipment');
 });
 
 test('endpoint policy inventory has no duplicate method/path entries', () => {
@@ -299,4 +315,58 @@ test('indexed bulk scope matches individual checks and rejects missing or confli
   const expected=records.filter(record=>canAccessCrmRecord(record,salesA,state)).map(record=>record.id);
   assert.deepEqual(filterCrmRecordsByScope(records,salesA,state).map(record=>record.id),expected);
   assert.equal(expected.length,1500);
+});
+
+test('SMS remains internal-queued until a configured provider acknowledges with its own message id',async()=>{
+ const payload={to:'09120000000',from:'30001234',message:'آزمون داخلی بدون ارسال واقعی'};
+ let calls=0;
+ const mock=async()=>{calls++;return Response.json({status:1,data:{messageIds:['mock-accepted-77']}});};
+ const disconnected=await dispatchRealSmsViaGateway({provider:'smsir',isConnected:false,apiKey:'mock-key'} as any,payload,mock as any);
+ assert.equal(disconnected.status,'queued');
+ assert.equal(disconnected.ok,false);
+ assert.equal(calls,0,'a connected flag is required even if credentials exist');
+ const noCredential=await dispatchRealSmsViaGateway({provider:'custom_http',isConnected:true,customSendUrlTemplate:''} as any,payload,mock as any);
+ assert.equal(noCredential.status,'queued');
+ assert.equal(calls,0,'no provider request is made without provider credentials');
+});
+
+test('2xx or nominal provider success without a verifiable message id never becomes sent',async()=>{
+ const payload={to:'09120000000',message:'آزمون قراردادی'};
+ const cases=[
+  [{provider:'kavenegar',isConnected:true,apiKey:'mock'} ,{return:{status:200},entries:[{}]}],
+  [{provider:'smsir',isConnected:true,apiKey:'mock'},{status:1,data:{}}],
+  [{provider:'smsir',isConnected:true,apiKey:'mock'},{status:1,data:{packId:'pack-accepted',messageIds:[0]}}],
+  [{provider:'farazsms',isConnected:true,apiKey:'mock'},{data:{}}],
+  [{provider:'melipayamak',isConnected:true,username:'mock',password:'mock'},{RetStatus:1}],
+  [{provider:'custom_http',isConnected:true,customSendUrlTemplate:'https://mock.example/send'},{ok:true}],
+ ] as const;
+ for(const [cfg,body] of cases){
+  let calls=0;
+  const mock=async()=>{calls++;return Response.json(body);};
+  const result=await dispatchRealSmsViaGateway(cfg as any,payload,mock as any);
+  assert.equal(calls,1);
+  assert.equal(result.ok,false);
+  assert.equal(result.status,'failed');
+  assert.equal(result.providerMessageId,undefined);
+ }
+});
+
+test('a provider acceptance id is recorded as queued, never delivered or sent without a delivery receipt',async()=>{
+ const payload={to:'09120000000',message:'آزمون پذیرش mock'};
+ let calls=0;
+ const mock=async()=>{calls++;return Response.json({return:{status:200},entries:[{messageid:987654,cost:1200}]});};
+ const result=await dispatchRealSmsViaGateway({provider:'kavenegar',isConnected:true,apiKey:'mock-key'} as any,payload,mock as any);
+ assert.equal(calls,1);
+ assert.equal(result.ok,true);
+ assert.equal(result.providerMessageId,'987654');
+ assert.equal(result.status,'queued');
+ assert.match(result.statusText,/تحویل.*تأیید نشده/);
+});
+
+test('FORZA dossier stays fail-closed without a durable explicit staff-sharing consent',async()=>{
+ const client={query:async()=>({rows:[{user_id:'verified-portal-owner'}],rowCount:1})};
+ const result=await readDossierForzaSummary(client as any,'contact-owner-a');
+ assert.equal(result.status,'consent_required');
+ assert.deepEqual(result.consultations,[]);
+ assert.deepEqual(result.imageIdentifications,[]);
 });

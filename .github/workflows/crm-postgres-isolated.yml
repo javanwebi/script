@@ -13,6 +13,10 @@ on:
       - 'crm/server/sepidyarLoginClient.ts'
       - 'crm/server/sepidyarV1ReadClient.ts'
       - 'crm/server/sepidyarV1SyncService.ts'
+      - 'crm/server/warehouseService.ts'
+      - 'crm/server/officialStockCommitmentService.ts'
+      - 'crm/server/routes/inventoryFulfillmentRoutes.ts'
+      - 'crm/server/routes/inventoryReservationRoutes.ts'
       - 'crm/server/routes/sepidarCustomerImportRoutes.ts'
       - 'crm/server/sepidyarContactSync.ts'
       - 'crm/server.ts'
@@ -40,7 +44,7 @@ permissions:
 
 jobs:
   postgres-integration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
       postgres:
@@ -182,6 +186,11 @@ jobs:
             psql -X -v ON_ERROR_STOP=1 -d "$database" -f crm/database/migrations/0025_crm_official_stock_commitments.sql
           done
 
+      - name: Verify PostgreSQL warehouse exit checks and fulfillment invariants
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-warehouse.integration.test.ts
+
       - name: Verify relational Sepidyar proforma delivery workflow schema
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0018_crm_sepidyar_v1_proforma_delivery.sql
@@ -227,3 +236,21 @@ jobs:
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
         run: node --import tsx --test crm/tests/crm-postgres-websocket-connection.integration.test.ts
+
+      - name: Build actual public website UI for authenticated customer A/B browser journey
+        run: npx vite build
+
+      - name: Build real CRM browser application for the five-role journey
+        run: |
+          npm install --prefix crm --no-save --package-lock=false --no-audit --no-fund
+          npm run build --prefix crm
+
+      - name: Install Chromium for independent browser contexts
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+
+      - name: Execute five-role and two-customer journey on shared isolated PostgreSQL
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-five-role-browser.e2e.mjs

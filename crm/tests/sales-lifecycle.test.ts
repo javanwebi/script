@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../server/salesLifecycle.ts';
+import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue, sumRialValues, verifiedPaymentTotal } from '../server/salesLifecycle.ts';
+import { orderFinancialEvidence } from '../server/orderFinancialEvidence.ts';
 import type { PaymentRecord } from '../server/db.ts';
 
 test('exact 24-hour validity overrides stale date-only fields and fails closed on invalid timestamps', () => {
@@ -28,4 +29,23 @@ test('full settlement requires exact positive evidence, ignores pending and reje
   assert.equal(orderFinancialStatus({ payableAmount: 10, currency: 'TOMAN' }, total), 'partially_paid');
   assert.equal(orderFinancialStatus({ payableAmount: 10, currency: 'TOMAN' }, total + 1), 'paid');
   assert.equal(orderFinancialStatus({ payableAmount: 11, currency: 'TOMAN' }, total + 1), 'partially_paid');
+});
+
+test('financial evidence sums large approved payments and credit reservations without numeric overflow',()=>{
+ const rows=[
+  {amount:Number.MAX_SAFE_INTEGER,currency:'IRR',verificationStatus:'approved',contactId:'contact-a',orderId:'order-a'},
+  {amount:Number.MAX_SAFE_INTEGER,currency:'IRR',verificationStatus:'approved',contactId:'contact-a',orderId:'order-a'},
+ ] as PaymentRecord[];
+ assert.equal(verifiedPaymentTotal(rows,p=>p.contactId==='contact-a'),Number.MAX_SAFE_INTEGER);
+ assert.equal(sumRialValues([Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER]),Number.MAX_SAFE_INTEGER);
+ const evidence=orderFinancialEvidence(
+  {id:'order-a',contactId:'contact-a',payableAmount:Number.MAX_SAFE_INTEGER,currency:'IRR'} as any,
+  [],
+  [
+   {orderId:'order-a',status:'reserved',amount:Number.MAX_SAFE_INTEGER,currency:'IRR'},
+   {orderId:'order-a',status:'reserved',amount:Number.MAX_SAFE_INTEGER,currency:'IRR'},
+  ] as any
+ );
+ assert.equal(evidence.reservedCreditRials,Number.MAX_SAFE_INTEGER);
+ assert.equal(evidence.payableRials,Number.MAX_SAFE_INTEGER);
 });

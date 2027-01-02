@@ -259,6 +259,34 @@ test('order-linked reservation requires exact outstanding line context', async (
   } finally { client.release(); }
 });
 
+
+test('large decimal stock comparisons remain exact and never round a shortfall into an approval', async () => {
+  const sku = 'CI-PRECISION-' + randomUUID().slice(0, 8);
+  const client = await database().connect();
+  try {
+    await client.query(
+      `INSERT INTO crm.inventory_stock_ledger
+         (source_binding, sku, warehouse_name, event_type, quantity_delta, quantity_after, reference_type, reference_id, reason)
+       VALUES ($1,$2,'WH-CI','receipt',$3::numeric,$3::numeric,'receipt',$4,'precision fixture')`,
+      [binding, sku, '999999999999.998', 'precision-' + randomUUID()]
+    );
+    await client.query('BEGIN');
+    await assert.rejects(
+      createReservation(client, {
+        binding, reservationCode: 'PREC-' + sku, sku, quantity: '999999999999.999',
+      }),
+      (error: any) => error instanceof InventoryReservationError && error.code === 'INSUFFICIENT_SELLABLE_STOCK'
+    );
+    await client.query('ROLLBACK');
+    const summary = (await stockSummary(client, binding)).find((row: any) => row.sku === sku);
+    assert.equal(summary?.physical, '999999999999.998');
+    assert.equal(summary?.sellable, '999999999999.998');
+  } finally {
+    client.release();
+    await cleanup();
+  }
+});
+
 test('invalid quantities and SKUs are rejected before any write', async () => {
   const client = await database().connect();
   try {

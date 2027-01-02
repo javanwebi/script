@@ -39,6 +39,88 @@ function clone<T>(value: T): T {
   return structuredClone(value);
 }
 
+const MISSING_VALUE = Symbol('crm-runtime-missing');
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function copyMergeValue(value: unknown): unknown {
+  return value === MISSING_VALUE ? MISSING_VALUE : clone(value);
+}
+
+/**
+ * Three-way merge request-local changes onto the latest committed snapshot.
+ * Arrays of records are keyed by stable id; objects merge by field. Concurrent
+ * edits to the same scalar/array field still conflict instead of overwriting.
+ */
+function mergeConcurrentValue(original: unknown, staged: unknown, latest: unknown): unknown {
+  if (isDeepStrictEqual(staged, original)) return copyMergeValue(latest);
+  if (isDeepStrictEqual(latest, original)) return copyMergeValue(staged);
+  if (isDeepStrictEqual(staged, latest)) return copyMergeValue(staged);
+
+  if (Array.isArray(original) && Array.isArray(staged) && Array.isArray(latest)) {
+    const toStableMap = (items: unknown[]) => {
+      const map = new Map<string, Record<string, unknown>>();
+      for (const item of items) {
+        if (!isPlainRecord(item) || !('id' in item) ||
+          !(['string', 'number'].includes(typeof item.id)) || String(item.id).length === 0) {
+          return null;
+        }
+        const id = String(item.id);
+        if (map.has(id)) return null;
+        map.set(id, item);
+      }
+      return map;
+    };
+    const originalMap = toStableMap(original);
+    const stagedMap = toStableMap(staged);
+    const latestMap = toStableMap(latest);
+    if (!originalMap || !stagedMap || !latestMap) throw new CrmPostgresWriteConflict();
+
+    const changedIds = [...new Set([...originalMap.keys(), ...stagedMap.keys()])]
+      .filter(id => !isDeepStrictEqual(
+        originalMap.has(id) ? originalMap.get(id) : MISSING_VALUE,
+        stagedMap.has(id) ? stagedMap.get(id) : MISSING_VALUE,
+      ));
+    const merged = latest.map(item => clone(item));
+    for (const id of changedIds) {
+      const before = originalMap.has(id) ? originalMap.get(id) : MISSING_VALUE;
+      const after = stagedMap.has(id) ? stagedMap.get(id) : MISSING_VALUE;
+      const current = latestMap.has(id) ? latestMap.get(id) : MISSING_VALUE;
+      const value = mergeConcurrentValue(before, after, current);
+      const index = merged.findIndex(item => isPlainRecord(item) && String(item.id) === id);
+      if (value === MISSING_VALUE) {
+        if (index >= 0) merged.splice(index, 1);
+      } else if (index >= 0) {
+        merged[index] = value as Record<string, unknown>;
+      } else {
+        merged.push(value as Record<string, unknown>);
+      }
+    }
+    return merged;
+  }
+
+  if (isPlainRecord(original) && isPlainRecord(staged) && isPlainRecord(latest)) {
+    const merged: Record<string, unknown> = clone(latest);
+    const keys = new Set([...Object.keys(original), ...Object.keys(staged)]);
+    for (const key of keys) {
+      const before = Object.prototype.hasOwnProperty.call(original, key) ? original[key] : MISSING_VALUE;
+      const after = Object.prototype.hasOwnProperty.call(staged, key) ? staged[key] : MISSING_VALUE;
+      if (isDeepStrictEqual(before, after)) continue;
+      const current = Object.prototype.hasOwnProperty.call(latest, key) ? latest[key] : MISSING_VALUE;
+      const value = mergeConcurrentValue(before, after, current);
+      if (value === MISSING_VALUE) delete merged[key];
+      else merged[key] = value;
+    }
+    return merged;
+  }
+
+  throw new CrmPostgresWriteConflict();
+}
+
 /**
  * Adapts the legacy synchronous CRM domain handlers to an awaited PostgreSQL
  * transaction at the HTTP boundary. Every request receives an isolated
@@ -187,10 +269,11 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
       await persistWithSerializationRetry(roots, (latest) => {
         for (const root of roots) {
-          if (!isDeepStrictEqual(latest[root], store.original[root])) {
-            throw new CrmPostgresWriteConflict();
-          }
-          (latest as any)[root] = clone((store.snapshot as any)[root]);
+          (latest as any)[root] = mergeConcurrentValue(
+            (store.original as any)[root],
+            (store.snapshot as any)[root],
+            (latest as any)[root],
+          );
         }
       }, {
         completeWebhookEventIds: store.claimedWebhookEventIds,
@@ -212,6 +295,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
   const adapter: CrmRepositoryAdapter = {
     read: () => currentStore().snapshot,
+    readRevision: () => repository.readRevision(),
     update: (mutator, outboxEvents) => {
       const store = currentStore();
       // Capture outbox events from options or from the mutator return value,

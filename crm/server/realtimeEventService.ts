@@ -30,7 +30,7 @@ import { signalCrmRevision, crmRevisionGeneration } from './revisionSignal.ts';
 import type { DataScopeType, StaffUserRecord } from './schemaV3.ts';
 
 const OUTBOX_CHANNEL = 'crm_events';
-const POLL_INTERVAL_MS = 1_000;
+const LISTENER_RETRY_MS = 5_000;
 
 let broadcasterRunning = false;
 let broadcasterController: AbortController | null = null;
@@ -49,6 +49,7 @@ const connectedClients = new Set<{
   lastEventId: string | null;
   lastHeartbeat: number;
 }>();
+const connectedPortalClients = new Set<{ws:any;customerKey:string;lastEventId:string|null;lastHeartbeat:number}>();
 
 function nowMs(): number {
   return Date.now();
@@ -248,14 +249,18 @@ export async function processOutboxBatch(client: SqlClient): Promise<number> {
       causationId: row.causation_id,
     };
     const message = JSON.stringify(event);
-    for (const c of connectedClients) {
-      if (!isClientAuthorizedForEvent(c, event)) continue;
-      try {
-        if (c.ws.readyState === 1) {
-          c.ws.send(message);
-        }
-      } catch {
-        // ignore per-client send errors; cleanup happens on heartbeat failure
+    if(event.aggregateType!=='portal_customer'){
+      for(const c of connectedClients){
+        if(!isClientAuthorizedForEvent(c,event))continue;
+        try{if(c.ws.readyState===1)c.ws.send(message);}catch{/* heartbeat cleanup */}
+      }
+    }
+    const customerKey=event.aggregateType==='portal_customer'&&typeof event.payload?.customerKey==='string'?event.payload.customerKey:null;
+    if(customerKey){
+      const safeMessage=JSON.stringify({id:event.id,type:'customer_workspace_changed',createdAt:event.createdAt,version:event.version});
+      for(const c of connectedPortalClients){
+        if(c.customerKey!==customerKey)continue;
+        try{if(c.ws.readyState===1)c.ws.send(safeMessage);}catch{/* heartbeat cleanup */}
       }
     }
     await client.query(
@@ -267,12 +272,18 @@ export async function processOutboxBatch(client: SqlClient): Promise<number> {
   return processed;
 }
 
-async function runBroadcasterCycle(client: SqlClient): Promise<void> {
-  try {
-    await processOutboxBatch(client);
-  } catch (err) {
-    console.error('[CRM realtime] outbox batch error:', err);
-  }
+let outboxCyclePromise:Promise<void>|null=null;
+let outboxCycleRequested=false;
+async function runBroadcasterCycle(client:SqlClient):Promise<void>{
+  if(outboxCyclePromise){outboxCycleRequested=true;return outboxCyclePromise;}
+  outboxCyclePromise=(async()=>{
+    do{
+      outboxCycleRequested=false;
+      try{let processed=0;do{processed=await processOutboxBatch(client);}while(processed===100);}
+      catch(err){console.error('[CRM realtime] outbox batch error:',err);}
+    }while(outboxCycleRequested);
+  })();
+  try{await outboxCyclePromise;}finally{outboxCyclePromise=null;}
 }
 
 /**
@@ -315,6 +326,7 @@ export async function replayEventsAfterCursor(
       [lastEventId]
     );
     for (const row of rows) {
+      if(String(row.aggregate_type)==='portal_customer')continue;
       const event = {
         id: row.id,
         type: row.event_type,
@@ -342,84 +354,30 @@ export async function replayEventsAfterCursor(
   }
 }
 
-async function startBroadcaster(controller: AbortController): Promise<void> {
-  if (broadcasterRunning) return;
-  broadcasterRunning = true;
-  broadcasterController = controller;
-
-  // Ensure outbox table exists (defensive; migration is canonical).
-  try {
-    await database().query(
-      `CREATE TABLE IF NOT EXISTS crm."event_outbox" (
-        id text PRIMARY KEY NOT NULL,
-        event_type text NOT NULL,
-        aggregate_type text NOT NULL,
-        aggregate_id text NOT NULL,
-        payload jsonb NOT NULL DEFAULT '{}'::jsonb,
-        version bigint NOT NULL DEFAULT 1,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        processed_at timestamptz,
-        retry_count integer NOT NULL DEFAULT 0,
-        correlation_id text,
-        causation_id text
-      )`
-    );
-    await database().query(
-      `CREATE INDEX IF NOT EXISTS "event_outbox_processed_idx" ON crm."event_outbox"("processed_at") WHERE "processed_at" IS NULL`
-    );
-  } catch {
-    // table may already exist
+async function startBroadcaster(controller:AbortController):Promise<void>{
+  if(broadcasterRunning)return;
+  broadcasterRunning=true;broadcasterController=controller;
+  while(!controller.signal.aborted){
+    let pgClient:any=null;
+    try{
+      pgClient=await database().connect();
+      await pgClient.query(`LISTEN ${OUTBOX_CHANNEL}`);
+      listenerClient=pgClient;
+      await runBroadcasterCycle(pgClient);
+      await new Promise<void>(resolve=>{
+        let settled=false;
+        const finish=()=>{if(settled)return;settled=true;pgClient?.removeListener('notification',onNotification);pgClient?.removeListener('error',onFailure);pgClient?.removeListener('end',onFailure);controller.signal.removeEventListener('abort',onAbort);resolve();};
+        const onNotification=(msg:{channel?:string})=>{if(msg.channel===OUTBOX_CHANNEL)void runBroadcasterCycle(pgClient);};
+        const onFailure=()=>finish();
+        const onAbort=()=>finish();
+        pgClient.on('notification',onNotification);pgClient.once('error',onFailure);pgClient.once('end',onFailure);
+        controller.signal.addEventListener('abort',onAbort,{once:true});
+      });
+    }catch(error){console.error('[CRM realtime] LISTEN connection failed:',error);}
+    finally{if(listenerClient===pgClient)listenerClient=null;if(pgClient){try{pgClient.release(true);}catch{}}}
+    if(!controller.signal.aborted)await new Promise(resolve=>setTimeout(resolve,LISTENER_RETRY_MS));
   }
-
-  // LISTEN on the CRM events channel for wake-up notifications.
-  let pgClient: any = null;
-  try {
-    pgClient = await database().connect();
-    await pgClient.query(`LISTEN ${OUTBOX_CHANNEL}`);
-    listenerClient = pgClient;
-
-    pgClient.on('notification', (_msg: { channel?: string; payload?: string }) => {
-      signalCrmRevision();
-    });
-    pgClient.on('error', () => {
-      // connection will be re-established on next cycle
-    });
-    pgClient.on('end', () => {
-      listenerClient = null;
-    });
-  } catch {
-    if (pgClient) {
-      try { pgClient.release(true); } catch {}
-    }
-    listenerClient = null;
-  }
-
-  // Main loop: process outbox every second until aborted.
-  while (!controller.signal.aborted) {
-    try {
-      const client = await database().connect();
-      try {
-        await runBroadcasterCycle(client);
-      } finally {
-        client.release(true);
-      }
-    } catch {
-      // DB temporarily unavailable; retry on next cycle
-    }
-    try {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-    } catch {
-      break;
-    }
-    if (controller.signal.aborted) break;
-  }
-
-  broadcasterRunning = false;
-  broadcasterController = null;
-  if (pgClient) {
-    try { pgClient.release(true); } catch {}
-  }
-  listenerClient = null;
+  broadcasterRunning=false;broadcasterController=null;listenerClient=null;
 }
 
 export function startRealtimeBroadcaster(): void {
@@ -440,20 +398,8 @@ export function stopRealtimeBroadcaster(): void {
 function sweepDeadClients(): void {
   const now = nowMs();
   const DEAD_THRESHOLD_MS = 45_000; // 45 seconds without heartbeat
-  for (const c of connectedClients) {
-    try {
-      if (c.ws.readyState !== 1) {
-        connectedClients.delete(c);
-        continue;
-      }
-      if (now - c.lastHeartbeat > DEAD_THRESHOLD_MS) {
-        try { c.ws.close(); } catch {}
-        connectedClients.delete(c);
-      }
-    } catch {
-      connectedClients.delete(c);
-    }
-  }
+  for(const c of connectedClients){try{if(c.ws.readyState!==1||now-c.lastHeartbeat>DEAD_THRESHOLD_MS){try{c.ws.close();}catch{}connectedClients.delete(c);}}catch{connectedClients.delete(c);}}
+  for(const c of connectedPortalClients){try{if(c.ws.readyState!==1||now-c.lastHeartbeat>DEAD_THRESHOLD_MS){try{c.ws.close();}catch{}connectedPortalClients.delete(c);}}catch{connectedPortalClients.delete(c);}}
 }
 
 export async function addRealtimeClient(
@@ -498,17 +444,59 @@ export async function addRealtimeClient(
   }
 }
 
-export function removeRealtimeClient(ws: any): void {
-  for (const c of connectedClients) {
-    if (c.ws === ws) {
-      connectedClients.delete(c);
-      break;
-    }
+export async function replayPortalEventsAfterCursor(client:SqlClient,ws:any,customerKey:string,lastEventId:string|null):Promise<void>{
+  if(!lastEventId)return;
+  const {rows}=await client.query(
+    `SELECT id,event_type,aggregate_type,payload,version,created_at
+       FROM crm."event_outbox"
+      WHERE (created_at,id)>(SELECT created_at,id FROM crm."event_outbox"
+        WHERE id=$1 AND aggregate_type='portal_customer' AND payload->>'customerKey'=$2)
+      ORDER BY created_at,id LIMIT 500`,[lastEventId,customerKey]);
+  for(const row of rows){
+    const payload=typeof row.payload==='string'?JSON.parse(row.payload):row.payload;
+    if(row.aggregate_type!=='portal_customer'||payload?.customerKey!==customerKey)continue;
+    if(ws.readyState!==1)break;
+    ws.send(JSON.stringify({id:row.id,type:'customer_workspace_changed',createdAt:row.created_at,version:row.version,replayed:true}));
   }
+}
+export async function addPortalRealtimeClient(ws:any,customerKey:string,lastEventId:string|null,dbClient?:SqlClient):Promise<void>{
+  connectedPortalClients.add({ws,customerKey,lastEventId,lastHeartbeat:nowMs()});
+  try{if(ws.readyState===1)ws.send(JSON.stringify({type:'hello',ts:new Date().toISOString()}));}catch{/* ignore */}
+  if(lastEventId&&dbClient)await replayPortalEventsAfterCursor(dbClient,ws,customerKey,lastEventId);
+}
+
+/**
+ * Publish a customer-scoped outbox event immediately to local subscribers,
+ * then wake other CRM workers through PostgreSQL LISTEN/NOTIFY. The caller
+ * invokes this only after the transaction that inserted the outbox row commits.
+ */
+export async function publishPortalRealtimeEvent(eventId:string,customerKey:string):Promise<number>{
+  if(!eventId||!customerKey)return 0;
+  const message=JSON.stringify({id:eventId,type:'customer_workspace_changed',createdAt:new Date().toISOString(),version:1});
+  let delivered=0;
+  for(const client of connectedPortalClients){
+    if(client.customerKey!==customerKey||client.ws.readyState!==1)continue;
+    try{client.ws.send(message);delivered++;}catch{/* reconnect/replay handles disconnected clients */}
+  }
+  await notifyRealtimeEvent(eventId);
+  return delivered;
+}
+export function touchRealtimeClient(ws:any):void{
+  const now=nowMs();
+  for(const c of connectedClients)if(c.ws===ws)c.lastHeartbeat=now;
+  for(const c of connectedPortalClients)if(c.ws===ws)c.lastHeartbeat=now;
+}
+export function removeRealtimeClient(ws: any): void {
+  for (const c of connectedClients) if(c.ws===ws)connectedClients.delete(c);
+  for (const c of connectedPortalClients) if(c.ws===ws)connectedPortalClients.delete(c);
 }
 
 export function getRealtimeClientCount(): number {
-  return connectedClients.size;
+  return connectedClients.size+connectedPortalClients.size;
+}
+export function getPortalRealtimeClientState(customerKey:string):{registered:number;open:number}{
+  const matches=[...connectedPortalClients].filter(client=>client.customerKey===customerKey);
+  return {registered:matches.length,open:matches.filter(client=>client.ws.readyState===1).length};
 }
 
 export function startRealtimeHeartbeat(): void {

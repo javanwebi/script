@@ -11,6 +11,8 @@ import {
   getRealtimeClientCount,
   validateClientToken,
   replayEventsAfterCursor,
+  addPortalRealtimeClient,
+  replayPortalEventsAfterCursor,
 } from '../server/realtimeEventService.ts';
 
 import type { DataScopeType } from '../server/db.ts';
@@ -221,6 +223,50 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     assert.equal(replayed.length, 1, 'replay must include later events even when their random IDs sort before the cursor');
     assert.ok(replayed[0].includes('"id":"evt-a-later"'));
     assert.ok(replayed[0].includes('"replayed":true'));
+
+    const staffAdmin=mockClient('admin',{userId:'admin',dataScope:'all',departmentId:null,permissions:{'*':['*']},isSuperAdmin:true});
+    const portalA:string[]=[];const portalB:string[]=[];
+    const portalSocketA={readyState:1,send:(message:string)=>portalA.push(message)};
+    const portalSocketB={readyState:1,send:(message:string)=>portalB.push(message)};
+    await addPortalRealtimeClient(portalSocketA,'crm:customer-a',null);
+    await addPortalRealtimeClient(portalSocketB,'crm:customer-b',null);
+    await database().query(
+      `INSERT INTO crm."event_outbox"(id,event_type,aggregate_type,aggregate_id,payload,version,created_at,processed_at,retry_count)
+       VALUES('evt-portal-a','customer_workspace_changed','portal_customer','contact-a','{"customerKey":"crm:customer-a","privateName":"must-not-leak"}'::jsonb,1,now(),NULL,0)`
+    );
+    await processOutboxBatch(database());
+    assert.equal(portalA.filter(message=>message.includes('customer_workspace_changed')).length,1);
+    assert.equal(portalB.filter(message=>message.includes('customer_workspace_changed')).length,0);
+    assert.equal(portalA.some(message=>message.includes('privateName')||message.includes('customerKey')||message.includes('contact-a')),false);
+    assert.equal(staffAdmin.received.some(message=>message.includes('customer_workspace_changed')||message.includes('customerKey')),false,
+      'customer-only outbox events must never be broadcast to staff, including super-admin sockets');
+    await database().query(
+      `INSERT INTO crm."event_outbox"(id,event_type,aggregate_type,aggregate_id,payload,version,created_at,processed_at,retry_count)
+       VALUES
+       ('evt-portal-cursor','noop','portal_customer','cursor-a','{"customerKey":"crm:customer-a"}'::jsonb,1,'2099-01-01T00:00:00Z',now(),0),
+       ('evt-portal-cursor-b','noop','portal_customer','cursor-b','{"customerKey":"crm:customer-b"}'::jsonb,1,'2099-01-01T00:00:00Z',now(),0),
+       ('evt-portal-replay-a','customer_workspace_changed','portal_customer','contact-a','{"customerKey":"crm:customer-a","privateName":"secret"}'::jsonb,1,'2099-01-02T00:00:00Z',now(),0),
+       ('evt-portal-replay-b','customer_workspace_changed','portal_customer','contact-b','{"customerKey":"crm:customer-b"}'::jsonb,1,'2099-01-03T00:00:00Z',now(),0)`
+    );
+    const replayA:string[]=[];const replayB:string[]=[];const replayWrongCursor:string[]=[];
+    const replaySocketA={readyState:1,send:(message:string)=>replayA.push(message)};
+    const replaySocketB={readyState:1,send:(message:string)=>replayB.push(message)};
+    const replaySocketWrong={readyState:1,send:(message:string)=>replayWrongCursor.push(message)};
+    await replayPortalEventsAfterCursor(database(),replaySocketA,'crm:customer-a','evt-portal-cursor');
+    await replayPortalEventsAfterCursor(database(),replaySocketB,'crm:customer-b','evt-portal-cursor-b');
+    await replayPortalEventsAfterCursor(database(),replaySocketWrong,'crm:customer-b','evt-portal-cursor');
+    const staffReplay:string[]=[];
+    await replayEventsAfterCursor(database(),{readyState:1,send:(message:string)=>staffReplay.push(message)},
+      {userId:'admin',dataScope:'all',departmentId:null,permissions:{'*':['*']},isSuperAdmin:true},'evt-portal-cursor');
+    assert.equal(staffReplay.some(message=>message.includes('customerKey')||message.includes('customer_workspace_changed')||message.includes('portal_customer')),false,
+      'staff may replay authorized staff events but never customer-only portal invalidations');
+    assert.equal(replayA.length,1);assert.ok(replayA[0].includes('evt-portal-replay-a'));
+    assert.equal(replayB.length,1);assert.ok(replayB[0].includes('evt-portal-replay-b'));
+    assert.equal(replayWrongCursor.length,0);
+    assert.equal(replayA[0].includes('secret')||replayA[0].includes('contact-a')||replayA[0].includes('customerKey'),false);
+    removeRealtimeClient(replaySocketA);removeRealtimeClient(replaySocketB);
+    removeRealtimeClient(portalSocketA);removeRealtimeClient(portalSocketB);
+    removeRealtimeClient(staffAdmin.ws);
 
     // Dead-listener / disconnected-client cleanup.
     removeRealtimeClient(allClient.ws);

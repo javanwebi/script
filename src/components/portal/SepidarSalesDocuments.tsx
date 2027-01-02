@@ -3,7 +3,7 @@ import {FileText,LoaderCircle,RefreshCw,ChevronDown,ChevronUp,Package} from 'luc
 import {toPersianDigits} from '../../utils/formatters';
 
 type SalesDocument={
-  id:string;externalDocumentId:string;resource:'invoices'|'returnedInvoices';resourceLabel:string;
+  id:string;externalDocumentId:string;resource:'quotations'|'invoices'|'returnedInvoices';resourceLabel:string;deliveryStatus?:string|null;
   documentNumber:string;documentDate:string;customerName?:string|null;
   amount?:number|null;baseAmount?:number|null;discount?:number|null;addition?:number|null;tax?:number|null;duty?:number|null;
   currencyTitle?:string|null;closed:boolean;
@@ -58,11 +58,11 @@ export function SepidarSalesDocuments(){
 
   useEffect(()=>{void load();},[load]);
 
-  return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" dir="rtl" aria-label="فاکتورها و فاکتورهای برگشتی سپیدار">
+  return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" dir="rtl" aria-label="سوابق اسناد حسابداری سپیدار">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-slate-700"/><h3 className="text-sm font-black text-slate-900">فاکتورها و برگشتی‌های رسمی سپیدار</h3></div>
-        <p className="mt-1 text-[11px] leading-5 text-slate-500">اسناد قطعی حسابداری، فقط‌خواندنی و متصل به شناسه مشتری سپیدار؛ دریافت PDF رسمی از اتصال فعلی هنوز پشتیبانی نمی‌شود.</p>
+        <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-slate-700"/><h3 className="text-sm font-black text-slate-900">سوابق اسناد حسابداری سپیدار</h3></div>
+        <p className="mt-1 text-[11px] leading-5 text-slate-500">پیش‌فاکتورهای تاریخیِ منتشرنشده، فاکتورها و برگشتی‌ها؛ فقط‌خواندنی و متصل به شناسه یکتای مشتری. پیش‌فاکتورهای منتشرشده برای تصمیم مشتری در بخش جداگانه نمایش داده می‌شوند. PDF رسمی از اتصال فعلی قابل دریافت نیست.</p>
       </div>
       <button type="button" onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5"/>بروزرسانی</button>
     </div>
@@ -78,6 +78,7 @@ export function SepidarSalesDocuments(){
               <div className="flex flex-wrap items-center gap-2">
                 <bdi dir="auto" className="text-sm font-black text-slate-900">{doc.resourceLabel} شماره {toPersianDigits(doc.documentNumber)}</bdi>
                 {doc.closed&&<span className="rounded-full bg-slate-200 px-2 py-1 text-[10px] font-bold text-slate-600">بسته در سپیدار</span>}
+                {doc.resource==='quotations'&&<span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">سابقه تاریخی؛ بدون امکان تأیید</span>}
               </div>
               <div className="text-[10px] text-slate-500">تاریخ سند: {dateLabel(doc.documentDate)} · {toPersianDigits(doc.items.length)} قلم</div>
             </div>

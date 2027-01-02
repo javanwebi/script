@@ -118,6 +118,7 @@ export default function App() {
 
   // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
+  const [modulePageRefreshEpoch,setModulePageRefreshEpoch]=useState(0);
   const [isBootLoading, setIsBootLoading] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
   const [refreshState, setRefreshState] = useState<'fresh' | 'update_available' | 'connection_error'>('fresh');
@@ -249,10 +250,28 @@ export default function App() {
             setRefreshState('update_available');
             break;
           }
-          const next = mergeBootstrapSections<CrmBootstrapData>(bootstrapSnapshotRef.current, res.data, res.hashes);
+          let next: CrmBootstrapData;
+          let recoveredFullBaseline = false;
+          try {
+            next = mergeBootstrapSections<CrmBootstrapData>(bootstrapSnapshotRef.current, res.data, res.hashes);
+          } catch (mergeError) {
+            // A delta is not a valid first snapshot. If the server's authorized
+            // hash map contains a section absent from the delta payload, fetch
+            // the canonical full snapshot once instead of leaving a valid
+            // authenticated user stranded on the boot-error screen.
+            if (bootstrapSnapshotRef.current || !(mergeError instanceof Error) ||
+                mergeError.message !== 'CRM bootstrap delta requires a complete baseline') throw mergeError;
+            const baseline = await crmApi.bootstrap(controller.signal);
+            if (controller.signal.aborted || getAuthToken() !== sessionToken || refreshRequestRef.current !== state) return;
+            next = baseline.data;
+            recoveredFullBaseline = true;
+          }
           bootstrapSnapshotRef.current = next;
-          bootstrapHashesRef.current = res.hashes || {};
+          // The full endpoint has no section hashes. Force one complete delta
+          // after recovery so subsequent partial updates always have a valid baseline.
+          bootstrapHashesRef.current = recoveredFullBaseline ? {} : (res.hashes || {});
           setBootstrap(next);
+          setModulePageRefreshEpoch((current)=>current+1);
           hasBootstrapRef.current = true;
           bootstrapVersionRef.current = String(next.meta?.updatedAt || '');
           setBootError(null);
@@ -323,7 +342,7 @@ export default function App() {
   }, [session?.token, refreshBootstrap]);
 
   const activeModulePageConfig = session&&permittedWorkspaceRoute(activeNavModule,session.effective)?getModulePageConfig(activeNavModule):null;
-  const modulePage = useModuleDataPage(activeModulePageConfig, session?.token || null, bootstrap?.meta?.updatedAt);
+  const modulePage = useModuleDataPage(activeModulePageConfig, session?.token || null, `${bootstrap?.meta?.updatedAt || ''}:${modulePageRefreshEpoch}`);
   pageSnapshotRef.current=modulePage.result;
 
   // Track edits independently of focus. A successful write clears the dirty
@@ -385,6 +404,16 @@ export default function App() {
     supply_created: ['supplyRequests'],
     shipment_created: ['shipments'],
     payment_created: ['payments', 'creditReservations'],
+    customer_return_received: ['returns', 'orders', 'customerEvents'],
+    inventory_discrepancy_created: ['inventory'],
+    inventory_discrepancy_investigating: ['inventory'],
+    inventory_discrepancy_rejected: ['inventory'],
+    inventory_quarantined: ['inventory'],
+    supplier_return_opened: ['inventory', 'supplyRequests'],
+    quarantine_released: ['inventory'],
+
+    inventory_discrepancy_resolved: ['inventory', 'orders'],
+    supplier_return_completed: ['inventory', 'supplyRequests'],
   };
   const SEPIDYAR_RESOURCE_TO_SECTIONS: Record<string, string[]> = {
     customers: ['contacts'],
@@ -408,13 +437,9 @@ export default function App() {
     const sessionToken = session.token;
     let disposed = false;
     let realtimeClient: CrmRealtimeClient | null = null;
-    let fallbackTimer: number | undefined;
     let refreshDebounceTimer: number | undefined;
     let observedVersion = '';
     let pending = false;
-    let consecutiveFailures = 0;
-    const MAX_FAILURES = 3;
-    const POLL_FALLBACK_MS = 8_000; // slower fallback when WS unavailable
     const isCurrent = () => !disposed && document.visibilityState === 'visible' && getAuthToken() === sessionToken;
 
     // Invalidate only the bootstrap section(s) affected by this event so the
@@ -507,11 +532,9 @@ export default function App() {
         onEvent: handleRealtimeEvent,
         onConnect: () => {
           setRefreshState('fresh');
-          consecutiveFailures = 0;
         },
         onDisconnect: () => {
-          // Fallback polling will keep the UI updated while WS is down.
-          startFallbackPolling();
+          setRefreshState('connection_error');
         },
         onError: (err) => {
           console.error('[CRM realtime] WebSocket error:', err);
@@ -520,62 +543,11 @@ export default function App() {
       await realtimeClient.connect();
     };
 
-    const startFallbackPolling = () => {
-      if (fallbackTimer !== undefined) return;
-      const checkRevision = async () => {
-        if (!isCurrent()) return;
-        const controller = new AbortController();
-        try {
-          const result = await crmApi.bootstrapVersion(controller.signal, observedVersion || bootstrapVersionRef.current || undefined);
-          if (!isCurrent() || controller.signal.aborted) return;
-          const version = String(result.version || '');
-          if (!version) throw new Error('Invalid CRM revision');
-          observedVersion = version;
-          consecutiveFailures = 0;
-          if (result.changed || (bootstrapVersionRef.current && version !== bootstrapVersionRef.current)) pending = true;
-          if (editedControlsRef.current.size && [...editedControlsRef.current].every(el => !el.isConnected)) {
-            editedControlsRef.current.clear();
-            formDirtyTrackerRef.current.reset(activeFormIdRef.current);
-            setHasUnsavedChanges(false);
-          }
-          if (pending && !formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
-            await refreshBootstrap(true);
-            pending = formDirtyTrackerRef.current.isDirty(activeFormIdRef.current);
-            observedVersion = bootstrapVersionRef.current || observedVersion;
-          } else if (pending) {
-            setRefreshState('update_available');
-          } else {
-            setRefreshState('fresh');
-          }
-        } catch (err: any) {
-          consecutiveFailures += 1;
-          if (isCurrent() && !controller.signal.aborted && err?.name !== 'AbortError') {
-            if (consecutiveFailures >= MAX_FAILURES) {
-              setRefreshState('connection_error');
-            }
-          }
-        }
-        if (isCurrent() && !disposed) {
-          fallbackTimer = window.setTimeout(checkRevision, POLL_FALLBACK_MS);
-        }
-      };
-      fallbackTimer = window.setTimeout(checkRevision, POLL_FALLBACK_MS);
-    };
-
-    const stopFallbackPolling = () => {
-      if (fallbackTimer !== undefined) {
-        window.clearTimeout(fallbackTimer);
-        fallbackTimer = undefined;
-      }
-    };
 
     void startWebSocket();
-    startFallbackPolling();
 
     const wake = () => {
-      if (isCurrent() && !realtimeClient?.isConnected()) {
-        startWebSocket();
-      }
+      if (isCurrent()) realtimeClient?.reconnectNow();
     };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
@@ -584,7 +556,6 @@ export default function App() {
       disposed = true;
       if (refreshDebounceTimer !== undefined) window.clearTimeout(refreshDebounceTimer);
       realtimeClient?.disconnect();
-      stopFallbackPolling();
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       if (versionRequestRef.current?.token === sessionToken) versionRequestRef.current.controller.abort();
@@ -1029,6 +1000,9 @@ export default function App() {
   if (isBootLoading && !bootstrap) {
     return (
       <div
+        data-testid="crm-boot-loading"
+        role="status"
+        aria-live="polite"
         className="min-h-screen bg-[#F6F6F7] flex flex-col items-center justify-center gap-3 text-crm-g700 font-sans"
         dir="rtl"
       >
@@ -1041,6 +1015,9 @@ export default function App() {
   if (bootError || !bootstrap) {
     return (
       <div
+        data-testid="crm-boot-error"
+        role="alert"
+        aria-live="assertive"
         className="min-h-screen bg-[#F6F6F7] flex flex-col items-center justify-center gap-4 p-6 text-center font-sans"
         dir="rtl"
       >
@@ -1073,7 +1050,12 @@ export default function App() {
   }
 
   return (
-    <div dir="rtl" className="crm-app-shell min-h-screen bg-crm-canvas text-crm-ink flex flex-col font-sans antialiased selection:bg-crm-brand selection:text-white">
+    <div
+      data-testid="crm-app-shell"
+      aria-label={`میزکار CRM ${session.user.fullName}`}
+      dir="rtl"
+      className="crm-app-shell min-h-screen bg-crm-canvas text-crm-ink flex flex-col font-sans antialiased selection:bg-crm-brand selection:text-white"
+    >
       {/* Global Toast */}
       {toast && (
         <div
@@ -1687,6 +1669,9 @@ export default function App() {
                 pipelines={pipelines}
                 stages={stages}
                 activities={bootstrap.activities || []}
+                orders={bootstrap.orders || []}
+                returns={bootstrap.returns || []}
+                shipments={bootstrap.shipments || []}
                 salesGoals={bootstrap.salesGoals || []}
                 commissionRules={bootstrap.commissionRules || []}
                 commissionRecords={bootstrap.commissionRecords || []}

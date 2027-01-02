@@ -69,6 +69,7 @@ export class CrmRealtimeClient {
   private processedEventIds = new Set<string>();
   private readonly maxProcessedIds = 500;
   private closed = false;
+  private connecting = false;
 
   constructor(opts: CrmRealtimeClientOptions) {
     this.fetchTicket = opts.fetchTicket;
@@ -80,28 +81,34 @@ export class CrmRealtimeClient {
   }
 
   async connect(): Promise<void> {
-    if (this.closed) return;
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) return;
+    if (this.closed || this.connecting) return;
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+    this.connecting = true;
 
     let ticket: string;
     try {
       ticket = await this.fetchTicket();
     } catch (err) {
+      this.connecting = false;
       this.onError?.(err as Event);
+      this.scheduleReconnect();
       return;
     }
+    if (this.closed) { this.connecting = false; return; }
 
     const url = wsUrl(ticket, this.lastEventId);
-    this.ws = new WebSocket(url);
+    const socket = new WebSocket(url);
+    this.ws = socket;
+    this.connecting = false;
 
-    this.ws.onopen = () => {
+    socket.onopen = () => {
       this.reconnectAttempts = 0;
       this.closed = false;
       this.scheduleHeartbeat();
       this.onConnect?.();
     };
 
-    this.ws.onmessage = (event: MessageEvent) => {
+    socket.onmessage = (event: MessageEvent) => {
       try {
         const parsed: CrmRealtimeEvent = JSON.parse(event.data);
         if (parsed.type === 'hello') {
@@ -127,13 +134,13 @@ export class CrmRealtimeClient {
       }
     };
 
-    this.ws.onerror = (err: Event) => {
+    socket.onerror = (err: Event) => {
       this.onError?.(err);
     };
 
-    this.ws.onclose = () => {
+    socket.onclose = () => {
       this.clearHeartbeat();
-      this.ws = null;
+      if (this.ws === socket) this.ws = null;
       this.onDisconnect?.();
       if (!this.closed) {
         this.scheduleReconnect();
@@ -174,6 +181,17 @@ export class CrmRealtimeClient {
     this.reconnectTimer = window.setTimeout(() => {
       this.connect();
     }, delay);
+  }
+
+  reconnectNow(): void {
+    if (this.closed || this.connecting) return;
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempts = 0;
+    void this.connect();
   }
 
   disconnect(): void {

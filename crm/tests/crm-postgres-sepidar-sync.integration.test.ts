@@ -17,6 +17,7 @@ import {crmAuthorizationMiddleware} from '../server/authorization.ts';
 import {createOperationsRouter} from '../server/routes/operationsRoutes.ts';
 import {createFinanceSupplyRouter} from '../server/routes/financeSupplyRoutes.ts';
 import {createInventoryFulfillmentRouter} from '../server/routes/inventoryFulfillmentRoutes.ts';
+import {createInventoryReservationRouter} from '../server/routes/inventoryReservationRoutes.ts';
 import {hashSessionToken} from '../server/security.ts';
 import {buildDefaultRoles} from '../server/schemaV3.ts';
 
@@ -264,7 +265,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
           category:'Fixture',unit:'عدد',stockQuantity:20,basePrice:100,prices:{[grade.id]:100},isActive:true,updatedAt:now});
       }));
       const app=express();app.use(express.json());app.use(runtime.middleware);app.use(crmAuthorizationMiddleware);
-      app.use(createOperationsRouter());app.use(createFinanceSupplyRouter());app.use(createInventoryFulfillmentRouter());
+      app.use(createOperationsRouter());app.use(createFinanceSupplyRouter());app.use(createInventoryReservationRouter());app.use(createInventoryFulfillmentRouter());
       server=app.listen(0,'127.0.0.1');await once(server,'listening');
       const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
       const api=async(method:string,path:string,body?:unknown)=>{
@@ -339,6 +340,10 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(paid.status,200,JSON.stringify(paid.body));
       const noReservation=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',trackingCode:'CI-NO-RES'});
       assert.equal(noReservation.status,409,JSON.stringify(noReservation.body));assert.equal(noReservation.body.code,'SHIPMENT_RESERVATION_REQUIRED');
+      const openingReceipt=await api('POST','/api/crm/inventory/receipts',{receipt_code:'CI-OPENING-'+order.id.slice(0,8),warehouse_name:'Fixture warehouse',receipt_date:new Date().toISOString().slice(0,10),items:[{sku:'P1',title:'Fixture product',unit:'عدد',expected_qty:2,received_qty:2}]});
+      assert.equal(openingReceipt.status,201,JSON.stringify(openingReceipt.body));
+      const inventoryReservation=await api('POST','/api/crm/inventory/reservations',{reservation_code:'CI-RES-'+order.id.slice(0,8),sku:'P1',quantity_reserved:2,order_id:order.id,contact_id:contactId,expires_at:new Date(Date.now()+3600000).toISOString(),note:'Isolated CI fixture reservation'});
+      assert.equal(inventoryReservation.status,201,JSON.stringify(inventoryReservation.body));
       const supply=await api('POST','/api/crm/supply',{orderId:order.id,sku:'P1',requestedQty:2});
       assert.equal(supply.status,201,JSON.stringify(supply.body));
       const supplyPath='/api/crm/supply/'+supply.body.data.id;
@@ -353,18 +358,25 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
           trackingCode:'CI-'+index,items:[{orderItemId:order.items[0].id,sku:'P1',quantity:1}]});
         assert.equal(ship.status,201,JSON.stringify(ship.body));
         const invalidExit=await api('POST','/api/crm/warehouse/exit-checks',{
-          check_code:'CI-INVALID-EXIT-'+index,order_id:order.id,shipment_id:ship.body.data.id,items_passed:0,items_failed:0
+          check_code:'CI-INVALID-EXIT-'+index,order_id:order.id,shipment_id:ship.body.data.id,line_checks:[]
         });
-        assert.equal(invalidExit.status,400,JSON.stringify(invalidExit.body));
+        assert.equal(invalidExit.status,422,JSON.stringify(invalidExit.body));
+        const exitLines=await api('GET',`/api/crm/warehouse/exit-checks/shipments/${encodeURIComponent(ship.body.data.id)}/lines?order_id=${encodeURIComponent(order.id)}`);
+        assert.equal(exitLines.status,200,JSON.stringify(exitLines.body));
+        const lineChecks=exitLines.body.data.map((line:any)=>({...line,counted_quantity:line.quantity,result:'passed',failure_reason:''}));
         const exitCheck=await api('POST','/api/crm/warehouse/exit-checks',{
-          check_code:'CI-EXIT-'+index,order_id:order.id,shipment_id:ship.body.data.id,items_passed:1,items_failed:0
+          check_code:'CI-EXIT-'+index,order_id:order.id,shipment_id:ship.body.data.id,
+          line_checks:lineChecks,items_checked:lineChecks.length,items_passed:lineChecks.length,items_failed:0
         });
         assert.equal(exitCheck.status,201,JSON.stringify(exitCheck.body));
         const approved=await api('PATCH','/api/crm/warehouse/exit-checks/'+exitCheck.body.data.id,{status:'passed'});
         assert.equal(approved.status,200,JSON.stringify(approved.body));
-        const departed=await api('PATCH','/api/crm/shipments/'+ship.body.data.id,{status:'in_transit'});
+        const departed=await api('POST','/api/crm/warehouse/shipments/'+ship.body.data.id+'/dispatch',{});
         assert.equal(departed.status,200,JSON.stringify(departed.body));
-        const delivered=await api('PATCH','/api/crm/shipments/'+ship.body.data.id,{status:'delivered',receiptNote:'Fixture receipt'});
+        const delivered=await api('POST','/api/crm/warehouse/shipments/'+ship.body.data.id+'/deliveries',{
+          delivery_id:'CI-DELIVERY-'+index,proof_reference:'CI-POD-'+index,delivered_at:new Date().toISOString(),
+          items:[{sku:'P1',quantity:1}]
+        });
         assert.equal(delivered.status,200,JSON.stringify(delivered.body));
       }
       const persisted=await runtime.runWithSnapshot(()=>crmRepo.read().orders.find(o=>o.id===order.id));
@@ -391,7 +403,13 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(accepted.status,200,JSON.stringify(accepted.body));
       assert.equal(await runtime.runWithSnapshot(()=>crmRepo.read().orders.find(o=>o.id===order.id)?.items[0].returnedQuantity),0);
       const noReceipt=await api('PATCH',returnPath,{status:'completed'});
-      assert.equal(noReceipt.status,400,JSON.stringify(noReceipt.body));assert.equal(noReceipt.body.code,'RETURN_RECEIPT_REQUIRED');
+      assert.equal(noReceipt.status,409,JSON.stringify(noReceipt.body));assert.equal(noReceipt.body.code,'RETURN_WAREHOUSE_RECEIPT_REQUIRED');
+      const warehouseReceipt=await api('POST',returnPath+'/warehouse-receipt',{});
+      assert.equal(warehouseReceipt.status,200,JSON.stringify(warehouseReceipt.body));
+      assert.equal(warehouseReceipt.body.data.items[0].sku,'P1');
+      const duplicateWarehouseReceipt=await api('POST',returnPath+'/warehouse-receipt',{});
+      assert.equal(duplicateWarehouseReceipt.status,200,JSON.stringify(duplicateWarehouseReceipt.body));
+      assert.equal(duplicateWarehouseReceipt.body.data.deduplicated,true);
       const completedReturn=await api('PATCH',returnPath,{status:'completed',technicalInspectionNote:'Fixture item physically received'});
       assert.equal(completedReturn.status,200,JSON.stringify(completedReturn.body));assert.equal(completedReturn.body.data.quantityApplied,true);
       const repeat=await api('PATCH',returnPath,{status:'completed',technicalInspectionNote:'Fixture item physically received'});

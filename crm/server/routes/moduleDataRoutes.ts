@@ -27,9 +27,10 @@ function moduleResponseCacheKey(
   req: Request,
   db: CrmDatabase,
   ctx: NonNullable<Request['staffAuth']>,
+  revision: string,
 ): string {
   return JSON.stringify([
-    String(db.meta?.updatedAt || ''),
+    revision,
     ctx.user.id,
     ctx.sessionId,
     ctx.dataScope,
@@ -64,7 +65,7 @@ const MODULES: Record<string, ModuleSpec> = {
   },
   orders: {
     path: '/api/crm/modules/orders', collection: 'orders', permission: 'orders',
-    search: ['id', 'orderNumber', 'customerName', 'contactId', 'status'],
+    search: ['id', 'orderNumber', 'customerName', 'contactId', 'status', 'proformaId'],
     filters: ['status', 'contactId', 'ownerUserId', 'proformaId'], sort: ['createdAt', 'updatedAt', 'orderNumber', 'payableAmount'],
   },
   payments: {
@@ -155,7 +156,7 @@ function canReadFinancials(req: Request): boolean {
     hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials')));
 }
 
-function listModule(req: Request, res: Response, spec: ModuleSpec) {
+async function listModule(req: Request, res: Response, spec: ModuleSpec) {
   const requestStartedAt = performance.now();
   const timings: string[] = [];
   let phaseStartedAt = requestStartedAt;
@@ -177,7 +178,8 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
 
   const db = crmRepo.read();
   mark('repo_read');
-  const cacheKey = moduleResponseCacheKey(req, db, ctx);
+  const revision = await crmRepo.readRevision?.() || String(db.meta?.updatedAt || '');
+  const cacheKey = moduleResponseCacheKey(req, db, ctx, revision);
   const cached = moduleResponseCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     // Refresh insertion order for bounded LRU eviction.
@@ -261,7 +263,11 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
 
   const q = normalizeSearch(req.query.q);
   if (q) records = records.filter((record) => spec.search.some((key) => normalizeSearch(record[key]).includes(q)) ||
-    (spec.collection === 'proformas' && [record.buyer?.name, record.buyer?.companyName, record.buyer?.phone, record.buyer?.mobile, record.externalInquiryId].some(value => normalizeSearch(value).includes(q))));
+    (spec.collection === 'proformas' && [record.buyer?.name, record.buyer?.companyName, record.buyer?.phone, record.buyer?.mobile, record.externalInquiryId].some(value => normalizeSearch(value).includes(q))) ||
+    (spec.collection === 'orders' && (
+      (record.items||[]).some((item:Record<string,any>)=>[item.sku,item.title,item.accountingCode,item.vitrinCode].some(value=>normalizeSearch(value).includes(q))) ||
+      (db.shipments||[]).some((shipment:any)=>String(shipment.orderId)===String(record.id)&&[shipment.code,shipment.trackingCode,shipment.parcelNumber,shipment.trackingNumber].some(value=>normalizeSearch(value).includes(q)))
+    )));
 
   for (const field of spec.filters) {
     const requested = req.query[field];
@@ -316,7 +322,7 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   const data = records.slice(start, start + pageSize);
   const payload = {
     ok: true,
-    version: db.meta.updatedAt,
+    version: revision,
     data,
     page,
     pageSize,
@@ -382,7 +388,7 @@ function globalSearch(req: Request, res: Response): void {
 export function createModuleDataRouter(): Router {
   const router = Router();
   for (const spec of Object.values(MODULES)) {
-    router.get(spec.path, requireStaffAuth, (req: Request, res: Response) => listModule(req, res, spec));
+    router.get(spec.path, requireStaffAuth, (req: Request, res: Response, next) => { void listModule(req, res, spec).catch(next); });
   }
   router.get('/api/crm/global-search', requireStaffAuth, globalSearch);
   return router;

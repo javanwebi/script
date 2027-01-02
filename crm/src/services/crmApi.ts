@@ -142,7 +142,7 @@ export interface SepidarCustomerDossier {
 }
 export const crmApi = {
   sepidarProformaQueue: (page=1,status='',q='',signal?:AbortSignal) =>
-    requestJson<{ok:boolean;configured?:boolean;data:Array<Record<string,any>>;total:number;page:number;pageSize:number;stats:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}}>(
+    requestJson<{ok:boolean;configured?:boolean;data:Array<Record<string,any>>;total:number;page:number;pageSize:number;stats:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number;sent:number;viewed:number;approved:number;rejected:number;converted:number|null;approvedNotConverted:number|null}}>(
       '/api/crm/sepidar/proforma-queue?'+new URLSearchParams({page:String(page),pageSize:'50',q,...(status?{status}:{})}),{signal}
     ),
   markSepidarProformaReady: (id:string) =>
@@ -169,12 +169,15 @@ export const crmApi = {
     requestJson<{ok:boolean;data:{status:string;records:Array<Record<string,any>>;total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};conversion?:{known:boolean;linked:number;unlinked:number};readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       '/api/crm/sepidyar-v1/sales-documents?'+new URLSearchParams({resource:params.resource,q:params.q,page:String(params.page),pageSize:String(params.pageSize)}),{signal}
     ),
+  inventoryReconciliation: (signal?:AbortSignal) =>
+    requestJson<{ok:boolean;data:any}>('/api/crm/inventory/reconciliation',{signal}),
   officialStock: (page:number,q:string,signal?:AbortSignal) =>
     requestJson<{ok:boolean;data:{configured:boolean;fresh:boolean;readAt:string|null;rows:Record<string,any>[];total:number;page:number;pageSize:number}}>('/api/crm/inventory/official-stock?'+new URLSearchParams({page:String(page),q}),{signal}),
   officialCommitments: (signal?:AbortSignal) =>
     requestJson<{ok:boolean;data:Record<string,any>[]}>('/api/crm/inventory/official-commitments',{signal}),
   createOfficialCommitment: (payload:Record<string,unknown>) =>
     requestJson<{ok:boolean;data:Record<string,any>[];expiresInHours:number}>('/api/crm/inventory/official-commitments',{method:'POST',body:JSON.stringify(payload)}),
+  linkOfficialCommitmentToInvoice: (id:string,invoiceExternalId:string,reason:string) => requestJson<{ok:boolean;data:Record<string,any>}>(`/api/crm/inventory/official-commitments/${encodeURIComponent(id)}/link-invoice`,{method:'POST',body:JSON.stringify({invoice_external_id:invoiceExternalId,reason})}),
   releaseOfficialCommitment: (id:string,reason:string) =>
     requestJson<{ok:boolean;data:Record<string,any>}>(`/api/crm/inventory/official-commitments/${encodeURIComponent(id)}/release`,{method:'PATCH',body:JSON.stringify({reason})}),
   warehouseLocations: (signal?:AbortSignal) =>
@@ -183,6 +186,10 @@ export const crmApi = {
     requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/inventory/ledger?'+new URLSearchParams(sku?{sku,limit:'100'}:{limit:'100'}),{signal}),
   warehouseAdjustStock: (body:Record<string,unknown>) =>
     requestJson<{ok:boolean;data:any}>('/api/crm/inventory/ledger/adjust',{method:'POST',body:JSON.stringify(body)}),
+  warehouseSepidarProducts: (q='',signal?:AbortSignal) => requestJson<{ok:boolean;data:{items:Array<Record<string,any>>;generation:string;readAt:string|null}}>('/api/crm/inventory/sepidar-products?'+new URLSearchParams({q}),{signal}),
+  warehouseQuarantine: (signal?:AbortSignal) => requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/inventory/quarantine',{signal}),
+  warehouseCreateQuarantine: (body:Record<string,unknown>) => requestJson<{ok:boolean;data:any}>('/api/crm/inventory/quarantine',{method:'POST',body:JSON.stringify(body)}),
+  warehouseResolveQuarantine: (id:string,action:'release'|'return',reason:string) => requestJson<{ok:boolean;data:any}>(`/api/crm/inventory/quarantine/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify({action,reason})}),
   warehouseReceipts: (signal?:AbortSignal) =>
     requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/inventory/receipts',{signal}),
   warehouseCreateReceipt: (body:Record<string,unknown>) =>
@@ -201,6 +208,9 @@ export const crmApi = {
     requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/inventory/discrepancies',{signal}),
   warehouseCreateDiscrepancy: (body:Record<string,unknown>) =>
     requestJson<{ok:boolean;data:any}>('/api/crm/inventory/discrepancies',{method:'POST',body:JSON.stringify(body)}),
+  warehouseResolveDiscrepancy: (id:string,action:'investigate'|'approve'|'reject',reason:string) =>
+    requestJson<{ok:boolean;data:any}>(`/api/crm/inventory/discrepancies/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify({action,reason})}),
+  warehouseShipmentExitLines: (orderId:string,shipmentId:string) => requestJson<{ok:boolean;data:Array<Record<string,any>>}>(`/api/crm/warehouse/exit-checks/shipments/${encodeURIComponent(shipmentId)}/lines?${new URLSearchParams({order_id:orderId})}`),
   warehouseExitChecks: (signal?:AbortSignal) =>
     requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/warehouse/exit-checks',{signal}),
   warehouseReviewExitCheck: (id:string,status:'passed'|'failed'|'rework') =>
@@ -749,6 +759,11 @@ export const crmApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  releaseCustomerCredit: (id:string,reason:string) =>
+    requestJson<{ok:boolean;data:any}>(`/api/crm/finance/credit-reservations/${encodeURIComponent(id)}/release`,{
+      method:'PATCH',
+      body:JSON.stringify({reason}),
+    }),
   createSupplyRequest: (payload: Record<string, any>) =>
     requestJson<{ ok: boolean; data: any }>('/api/crm/supply', {
       method: 'POST',
@@ -764,6 +779,8 @@ export const crmApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  recordShipmentDelivery: (id:string,payload:Record<string,any>) =>
+    requestJson<{ok:boolean;data:any}>(`/api/crm/warehouse/shipments/${encodeURIComponent(id)}/deliveries`,{method:'POST',body:JSON.stringify(payload)}),
   updateShipment: (id: string, payload: Record<string, any>) =>
     requestJson<{ ok: boolean; data: any }>(`/api/crm/shipments/${id}`, {
       method: 'PATCH',
@@ -779,6 +796,8 @@ export const crmApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  receiveCustomerReturn: (id:string) =>
+    requestJson<{ok:boolean;data:any}>(`/api/crm/returns/${encodeURIComponent(id)}/warehouse-receipt`,{method:'POST'}),
 
   // Activities, Notifications, Support, SMS, Automation, Goals/Commissions, Industrial, Insights & Backups
   createActivity: (payload: Record<string, any>) =>

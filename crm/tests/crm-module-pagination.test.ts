@@ -42,8 +42,9 @@ before(async () => {
     });
     db.orders = Array.from({ length: 30 }, (_, index) => {
       const serial = String(index + 1).padStart(2, '0');
-      return { id: `order-page-${serial}`, orderNumber: `SO-${serial}`, channel: index % 2 === 0 ? 'website_sanatpish' : 'phone', contactId: 'page-contact', customerName: 'Page customer', status: 'confirmed', assignedUserId: actor.id, createdAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z`, updatedAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z` };
+      return { id: `order-page-${serial}`, orderNumber: `SO-${serial}`, channel: index % 2 === 0 ? 'website_sanatpish' : 'phone', contactId: 'page-contact', customerName: 'Page customer', status: 'confirmed', assignedUserId: actor.id, ownerUserId: actor.id, items:[{sku:index===0?'SKU-PAGE-01':'SKU-PAGE-'+serial,title:index===0?'Special gearbox':'Part '+serial,quantity:1}], createdAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z`, updatedAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z` };
     });
+    db.shipments.push({id:'shipment-page-01',code:'SHIP-PAGE-01',orderId:'order-page-01',trackingCode:'TRK-PAGE-01',parcelNumber:'PARCEL-PAGE-01'});
     db.inquiries = [
       { id: 'inq-page-1', code: 'INQ-001', status: 'new', channel: 'in_person', customerName: 'Page customer', contactId: 'page-contact', assignedUserId: actor.id, assignedExpert: 'Pagination admin', createdAt: '2026-12-17T10:00:00.000Z', items: [] },
       { id: 'inq-site-mirror', code: 'INQ-SITE-MIRROR', status: 'new', channel: 'website_sanatpish', externalId: 'SITE-REQ-77', customerName: 'Duplicate site row', contactId: 'page-contact', assignedUserId: actor.id, createdAt: '2026-12-17T11:00:00.000Z', items: [] },
@@ -72,6 +73,19 @@ before(async () => {
 after(() => {
   server?.close();
   rmSync(isolatedDataDir, { recursive: true, force: true });
+});
+
+test('orders are truly separated by channel and searchable by product SKU and shipment tracking',async()=>{
+ const website=await api('/api/crm/modules/orders?page=1&pageSize=50&channelGroup=website');
+ const direct=await api('/api/crm/modules/orders?page=1&pageSize=50&channelGroup=direct');
+ assert.equal(website.body.total,15);
+ assert.equal(direct.body.total,15);
+ assert.ok(website.body.data.every((row:any)=>row.channel==='website_sanatpish'));
+ assert.ok(direct.body.data.every((row:any)=>row.channel==='phone'));
+ const bySku=await api('/api/crm/modules/orders?page=1&pageSize=10&q=SKU-PAGE-01');
+ assert.equal(bySku.body.total,1);assert.equal(bySku.body.data[0].id,'order-page-01');
+ const byTracking=await api('/api/crm/modules/orders?page=1&pageSize=10&q=TRK-PAGE-01');
+ assert.equal(byTracking.body.total,1);assert.equal(byTracking.body.data[0].id,'order-page-01');
 });
 
 test('inquiry workspace returns scoped visible pages and combines website requests by their exact CRM ID', async () => {

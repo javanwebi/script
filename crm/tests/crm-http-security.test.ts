@@ -667,7 +667,7 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
   });
   assert.equal(pickupExitWithoutCheck.response.status, 409);
-  assert.equal(pickupExitWithoutCheck.body.code, 'EXIT_CHECK_REQUIRED');
+  assert.equal(pickupExitWithoutCheck.body.code, 'DELIVERY_EVIDENCE_REQUIRED');
   // Warehouse exit checks are stored only in PostgreSQL. Without it the endpoint fails closed,
   // and a departure stays refused. The full passed-check path runs in the PostgreSQL integration suite.
   const pickupExitCheck = await api('/api/crm/warehouse/exit-checks', {
@@ -680,7 +680,7 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered', receiptNote: 'تحویل ثبت‌شده' }),
   });
   assert.equal(pickupNoDb.response.status, 409);
-  assert.equal(pickupNoDb.body.code, 'EXIT_CHECK_REQUIRED');
+  assert.equal(pickupNoDb.body.code, 'DELIVERY_EVIDENCE_REQUIRED');
 
   crmRepo.update((db: any) => {
     let catalog = db.priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1');
@@ -759,7 +759,7 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
   });
   assert.equal(unpaidDelivery.response.status, 409);
-  assert.equal(unpaidDelivery.body.code, 'FULFILLMENT_FINANCE_REQUIRED');
+  assert.equal(unpaidDelivery.body.code, 'DELIVERY_EVIDENCE_REQUIRED');
   const wrongShipmentItem = await api('/api/crm/shipments', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-1', items: [{ orderItemId: 'foreign-line', sku: 'WRONG', quantity: 1 }] }),
@@ -802,21 +802,18 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   const firstDelivery = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
   });
-  assert.equal(firstDelivery.response.status, 200);
-  assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 1);
-  assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 11);
+  assert.equal(firstDelivery.response.status, 409);
+  assert.equal(firstDelivery.body.code, 'DELIVERY_EVIDENCE_REQUIRED');
+  assert.equal(crmRepo.read().shipments.find((entry:any)=>entry.id===firstPartialShipment.body.data.id).status, 'in_transit');
+  assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 0);
+  assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 12);
   const repeatedDelivery = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
   });
-  assert.equal(repeatedDelivery.response.status, 200);
-  assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 1);
-  assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 11);
-  const finalPartialShipment = await api('/api/crm/shipments', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-5', items: [{ orderItemId: 'line-real-1', sku: 'SHIP-REAL-1', quantity: 2 }] }),
-  });
-  assert.equal(finalPartialShipment.response.status, 201);
-  assert.equal(finalPartialShipment.body.data.isPartial, false);
+  assert.equal(repeatedDelivery.response.status, 409);
+  assert.equal(repeatedDelivery.body.code, 'DELIVERY_EVIDENCE_REQUIRED');
+  assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 0);
+  assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 12);
 
   crmRepo.update((db: any) => {
     db.accountingConfig.providerName = 'سپیدار';

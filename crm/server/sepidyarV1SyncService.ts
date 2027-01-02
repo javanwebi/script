@@ -8,6 +8,59 @@ type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:
 type Resource = SepidyarV1Resource;
 const ALLOWED:readonly Resource[]=['customers','products','stockSummary','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies','quotations','invoices','returnedInvoices'];
 
+function stableSepidyarJson(value:unknown):string{
+  if(value===null)return 'null';
+  if(Array.isArray(value))return '['+value.map(stableSepidyarJson).join(',')+']';
+  if(typeof value==='object'){
+    const record=value as Record<string,unknown>;
+    return '{'+Object.keys(record).filter(key=>record[key]!==undefined).sort()
+      .map(key=>JSON.stringify(key)+':'+stableSepidyarJson(record[key])).join(',')+'}';
+  }
+  const encoded=JSON.stringify(value);
+  return encoded===undefined?'null':encoded;
+}
+const DOCUMENT_ID_KEYS:Partial<Record<Resource,string>>={quotations:'quotationID',invoices:'invoiceID',returnedInvoices:'returnedInvoiceID'};
+export function changedSepidyarDocumentPartyRefs(resource:Resource,previousRows:unknown,currentRows:unknown):string[]{
+  const idKey=DOCUMENT_ID_KEYS[resource];if(!idKey||!Array.isArray(previousRows)||!Array.isArray(currentRows))return [];
+  const previous=new Map<string,{fingerprint:string;party:string}>();
+  for(const value of previousRows){if(!value||typeof value!=='object'||Array.isArray(value))continue;const row=value as Record<string,unknown>;
+    if(!Number.isSafeInteger(row[idKey])||!Number.isSafeInteger(row.customerPartyRef))continue;
+    previous.set(String(row[idKey]),{fingerprint:crypto.createHash('sha256').update(stableSepidyarJson(row)).digest('hex'),party:String(row.customerPartyRef)});}
+  const current=new Map<string,{fingerprint:string;party:string}>();
+  for(const value of currentRows){if(!value||typeof value!=='object'||Array.isArray(value))continue;const row=value as Record<string,unknown>;
+    if(!Number.isSafeInteger(row[idKey])||!Number.isSafeInteger(row.customerPartyRef))continue;
+    current.set(String(row[idKey]),{fingerprint:crypto.createHash('sha256').update(stableSepidyarJson(row)).digest('hex'),party:String(row.customerPartyRef)});}
+  const parties=new Set<string>();
+  for(const [id,entry] of current){
+    const old=previous.get(id);
+    if(!old||old.fingerprint!==entry.fingerprint){
+      parties.add(entry.party);
+      if(old&&old.party!==entry.party)parties.add(old.party);
+    }
+  }
+  for(const [id,entry] of previous)if(!current.has(id))parties.add(entry.party);
+  return [...parties].sort();
+}
+export async function publishSepidyarDocumentOwnerEvents(client:Sql,sourceBinding:string,resource:Resource,generation:number,partyRefs:string[],snapshotFingerprint=''){
+  if(!DOCUMENT_ID_KEYS[resource]||partyRefs.length===0)return 0;
+  const owners=await client.query(`SELECT (array_agg(DISTINCT c.id))[1] AS contact_id,c.portal_account_portal_user_id AS customer_key
+    FROM crm.sepidar_customer_links l JOIN crm.contacts c ON c.id=l.contact_id
+    WHERE l.source_binding=$1 AND l.source_customer_id=ANY($2::text[])
+      AND c.portal_account_enabled=true AND c.portal_account_status='active'
+      AND c.portal_account_portal_user_id IS NOT NULL AND c.portal_account_portal_user_id<>''
+    GROUP BY c.portal_account_portal_user_id HAVING count(DISTINCT c.id)=1`,[sourceBinding,partyRefs]);
+  let published=0;
+  for(const owner of owners.rows){
+    const eventId='evt-sepidyar-owner-'+crypto.createHash('sha256').update([sourceBinding,resource,generation,snapshotFingerprint,String(owner.customer_key)].join(':')).digest('hex').slice(0,40);
+    const inserted=await client.query(`INSERT INTO crm."event_outbox"(id,event_type,aggregate_type,aggregate_id,payload,version,created_at,processed_at,retry_count,correlation_id,causation_id)
+      VALUES($1,'customer_workspace_changed','portal_customer',$2,
+        jsonb_build_object('customerKey',$3::text,'resource',$4::text,'generation',$5::bigint),1,now(),NULL,0,$6,NULL)
+      ON CONFLICT(id) DO NOTHING RETURNING id`,
+      [eventId,String(owner.contact_id),String(owner.customer_key),resource,generation,sourceBinding]);
+    if(inserted.rowCount===1)published++;
+  }
+  return published;
+}
 // Publish a metadata-only outbox event in the same transaction as each
 // successfully committed Sepidyar resource snapshot. Payloads never include
 // source rows, credentials, or financial values.
@@ -20,13 +73,14 @@ function realtimeModuleForResource(resource:Resource):string {
   // supply:view permission enforced by the read-only resource endpoint.
   return 'supply';
 }
-async function publishSepidyarResourceEvent(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rowCount:number){
-  const id='evt-sepidyar-'+crypto.randomUUID();
+async function publishSepidyarResourceEvent(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rowCount:number,dedupeSuffix=''){
+  const id='evt-sepidyar-'+crypto.createHash('sha256').update([sourceBinding,resource,generation,dedupeSuffix||`${rowCount}:${readAt}`].join(':')).digest('hex').slice(0,40);
   await client.query(`
     INSERT INTO crm."event_outbox"(
       id,event_type,aggregate_type,aggregate_id,payload,version,
       created_at,processed_at,retry_count,correlation_id,causation_id
     ) VALUES($1,'sepidyar_resource_synced',$2,$3,$4::jsonb,1,now(),NULL,0,$5,NULL)
+    ON CONFLICT(id) DO NOTHING
   `,[id,realtimeModuleForResource(resource),sourceBinding+':'+resource,
     JSON.stringify({resource,generation,rowCount,readAt}),sourceBinding]);
 }
@@ -734,9 +788,12 @@ export async function runSepidyarV1SyncCycle(
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[String(config.source_binding)+':'+resource]);
         // Capture the last committed source state BEFORE replacing it. This is
         // needed for a three-way merge which preserves local CRM edits.
-        const previousCustomers=resource==='customers' ? await client.query(
-          "SELECT rows FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource='customers'",
-          [config.source_binding]) : null;
+        const previousSnapshot=await client.query('SELECT rows FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource=$2',[config.source_binding,resource]);
+        const previousRows=previousSnapshot.rows[0]?.rows;
+        const previousCustomers=resource==='customers'?previousSnapshot:null;
+        const changedDocumentParties=changedSepidyarDocumentPartyRefs(resource,previousRows,snapshot.rows);
+        // Fingerprint the observed transition, including read time, so A→B→A→B remains four distinct source states.
+        const sourceTransitionFingerprint=crypto.createHash('sha256').update(stableSepidyarJson({previous:previousRows??null,current:snapshot.rows,readAt:snapshot.readAt})).digest('hex');
         await client.query(`
           INSERT INTO crm.sepidyar_v1_sync_snapshots
             (source_binding,resource,generation,read_at,row_count,rows)
@@ -806,7 +863,10 @@ export async function runSepidyarV1SyncCycle(
           const previousSourceRows=Array.isArray(previousRows)?previousRows.map(normalizeSepidyarParty).filter(row=>row.isCustomer):[];
           await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{preserveExisting:true,previousSourceRows});
         }
-        await publishSepidyarResourceEvent(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows.length);
+        if(DOCUMENT_ID_KEYS[resource])await publishSepidyarDocumentOwnerEvents(client,String(config.source_binding),resource,Number(config.generation),changedDocumentParties,sourceTransitionFingerprint);
+        const snapshotChanged=previousRows!==undefined&&previousRows!==null&&crypto.createHash('sha256').update(stableSepidyarJson(previousRows)).digest('hex')!==crypto.createHash('sha256').update(stableSepidyarJson(snapshot.rows)).digest('hex');
+        if(snapshotChanged)await publishSepidyarResourceEvent(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows.length,
+          sourceTransitionFingerprint);
       });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
     }catch(error){
@@ -873,7 +933,7 @@ export async function runSepidyarV1SyncCycle(
           // clients cannot remain on the pre-deletion inventory until next sync.
           const snapshot=snapshots.rows.find(row=>row.resource===resource)!;
           await publishSepidyarResourceEvent(client,String(config.source_binding),resource,Number(config.generation),
-            new Date(snapshot.read_at).toISOString(),sourceRows.length);
+            new Date(snapshot.read_at).toISOString(),sourceRows.length,`deferred-reconcile:${new Date(snapshot.read_at).toISOString()}:${removed}`);
         }
       }
     });

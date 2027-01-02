@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { databaseEnabled, transaction } from '../../../server/db/connection.ts';
 import { CRM_NATIVE_INVENTORY_BINDING } from '../inventoryReservationService.ts';
+import {orderFinancialEvidence} from '../orderFinancialEvidence.ts';
+import {hasFinancialClearance,assertOrderStatusTransition,OrderWorkflowError} from '../orderWorkflow.ts';
+import {notifyRealtimeEvent} from '../realtimeEventService.ts';
 import {createOfficialStockCommitment,releaseOfficialStockCommitment,OfficialCommitmentError} from '../officialStockCommitmentService.ts';
+import {createPendingExitCheck,createReceipt,listReceipts,createDiscrepancy,resolveDiscrepancy,listDiscrepancies,listQuarantineHolds,createQuarantineHold,resolveQuarantineHold,listCurrentSepidarProducts,readShipmentExitLines,dispatchShipment,recordShipmentDelivery,WarehouseError} from '../warehouseService.ts';
 import crypto from 'crypto';
 import {
   appendCustomerEventInDb,
@@ -54,6 +58,10 @@ function visibleWarehouseContactIds(req: any): Set<string> {
       .filter(contact => !contact.isArchived)
       .map(contact => String(contact.id))
   );
+}
+
+function auditWarehouseAction(ctx:any,action:string,entityId:string,details:string){
+  crmRepo.update(d=>appendSecurityAuditLogInDb(d,{userId:ctx.user.id,userName:ctx.user.fullName,action,module:'inventory',entityId,status:'success',details}));
 }
 
 function nowIso(): string {
@@ -222,87 +230,9 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== INVENTORY RECEIPTS ====================
-  router.get('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (_req, res) => {
-    const db = crmRepo.read();
-    res.json({ ok: true, data: db.inventoryReceipts.sort((a: InventoryReceiptRecord, b: InventoryReceiptRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) });
-  });
+  router.get('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (_req,res)=>{transaction(client=>listReceipts(client)).then(data=>res.json({ok:true,data})).catch(()=>res.status(503).json({ok:false,code:'RECEIPT_READ_FAILED'}));});
 
-  router.post('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req, res) => {
-    const ctx = req.staffAuth!;
-    const { receipt_code, supplier_name, purchase_reference, warehouse_name, receipt_date, items, note } = req.body || {};
-    if (!receipt_code || !warehouse_name || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ ok: false, error: 'شماره رسید، نام انبار و اقلام الزامی است.' });
-    }
-    const db = crmRepo.read();
-    if (db.inventoryReceipts.some(r => r.receipt_code === receipt_code)) {
-      return res.status(409).json({ ok: false, error: 'شماره رسید قبلاً ثبت شده است.' });
-    }
-    const id = `receipt-${crypto.randomUUID()}`;
-    const now = nowIso();
-    const record: InventoryReceiptRecord = {
-      id,
-      receipt_code,
-      supplier_name,
-      purchase_reference,
-      warehouse_name,
-      receipt_date,
-      status: 'received',
-      received_by_user_id: ctx.user.id,
-      received_by_name: ctx.user.fullName,
-      note,
-      created_at: now,
-      updated_at: now,
-    };
-    const itemRecords: InventoryReceiptItemRecord[] = items.map((it: any) => ({
-      id: `rit-${crypto.randomUUID()}`,
-      receipt_id: id,
-      sku: it.sku,
-      title: it.title,
-      unit: it.unit || 'عدد',
-      expected_qty: Number(it.expected_qty) || 0,
-      received_qty: Number(it.received_qty) || 0,
-      unit_price_rial: it.unit_price_rial,
-      condition_note: it.condition_note,
-      location_id: it.location_id,
-      created_at: now,
-    }));
-    crmRepo.update((d) => {
-      d.inventoryReceipts.push(record);
-      d.inventoryReceiptItems.push(...itemRecords);
-      // Post to stock ledger
-      for (const it of itemRecords) {
-        const latest = d.inventoryStockLedger
-          .filter(l => l.sku === it.sku)
-          .sort((a: InventoryStockLedgerRecord, b: InventoryStockLedgerRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-        const currentQty = latest ? latest.quantity_after : 0;
-        d.inventoryStockLedger.push({
-          id: Date.now() + Math.random(),
-          sku: it.sku,
-          location_id: it.location_id,
-          warehouse_name,
-          event_type: 'receipt',
-          quantity_delta: it.received_qty,
-          quantity_after: currentQty + it.received_qty,
-          reference_type: 'receipt',
-          reference_id: id,
-          actor_user_id: ctx.user.id,
-          actor_name: ctx.user.fullName,
-          reason: 'دریافت کالا به انبار',
-          note,
-          created_at: now,
-        } as any);
-      }
-      appendCustomerEventInDb(d, {
-        contactId: purchase_reference || '',
-        eventType: 'correspondence',
-        title: `رسید انبار ${receipt_code}`,
-        details: `${items.length} قلم کالا دریافت شد`,
-        actor: ctx.user.fullName,
-        sourceSystem: 'crm',
-      });
-    });
-    res.status(201).json({ ok: true, data: record, items: itemRecords });
-  });
+  router.post('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req,res)=>{const ctx=req.staffAuth!,body=req.body||{};if(!body.receipt_code||!body.warehouse_name||!Array.isArray(body.items)||!body.items.length)return res.status(400).json({ok:false,code:'RECEIPT_FIELDS_REQUIRED'});const id='receipt-'+crypto.randomUUID();transaction(client=>createReceipt(client,{id,receiptCode:String(body.receipt_code),supplierName:body.supplier_name,purchaseReference:body.purchase_reference,warehouseName:String(body.warehouse_name),receiptDate:body.receipt_date,note:body.note,actorUserId:ctx.user.id,actorName:ctx.user.fullName,items:body.items.map((it:any)=>({itemId:'rit-'+crypto.randomUUID(),sku:it.sku,title:it.title,unit:it.unit,expectedQty:it.expected_qty,receivedQty:it.received_qty,unitPriceRial:it.unit_price_rial,conditionNote:it.condition_note,locationId:it.location_id}))})).then(data=>res.status(201).json({ok:true,data})).catch((error:any)=>error instanceof WarehouseError?res.status(error.status).json({ok:false,code:error.code,error:error.message}):res.status(503).json({ok:false,code:'RECEIPT_PERSIST_FAILED'}));});
 
   // ==================== OFFICIAL SEPIDAR STOCK COMMITMENTS ====================
   // This ledger reserves against the read-only official stock projection. It never writes to Sepidar.
@@ -611,42 +541,22 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== INVENTORY DISCREPANCIES ====================
-  router.get('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (_req, res) => {
-    const db = crmRepo.read();
-    res.json({ ok: true, data: db.inventoryDiscrepancies.sort((a: InventoryDiscrepancyRecord, b: InventoryDiscrepancyRecord) => new Date(b.reported_at).getTime() - new Date(a.reported_at).getTime()) });
+  router.get('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'view'), requireInventoryDatabase, (_req,res)=>{transaction(client=>listDiscrepancies(client)).then(data=>res.json({ok:true,data})).catch(()=>res.status(503).json({ok:false,code:'DISCREPANCY_READ_FAILED'}));});
+
+  router.post('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req,res)=>{const ctx=req.staffAuth!,body=req.body||{};if(!body.discrepancy_code||!body.sku||body.physical_qty===undefined||!body.reason_category||!body.reason_details)return res.status(400).json({ok:false,code:'DISCREPANCY_FIELDS_REQUIRED'});const id='disc-'+crypto.randomUUID();transaction(client=>createDiscrepancy(client,{id,discrepancyCode:String(body.discrepancy_code),sku:String(body.sku),locationId:body.location_id,physicalQty:body.physical_qty,systemQty:body.system_qty,reasonCategory:String(body.reason_category),reasonDetails:String(body.reason_details),reporterUserId:ctx.user.id,reporterName:ctx.user.fullName})).then(data=>{auditWarehouseAction(ctx,'inventory_discrepancy_created',String(data.id),'ثبت مغایرت موجودی '+String(data.discrepancy_code||data.id));res.status(201).json({ok:true,data});}).catch((error:any)=>error instanceof WarehouseError?res.status(error.status).json({ok:false,code:error.code,error:error.message}):res.status(503).json({ok:false,code:'DISCREPANCY_PERSIST_FAILED'}));});
+  router.patch('/api/crm/inventory/discrepancies/:id',requireStaffAuth,requirePermission('supply','approve'),requireInventoryDatabase,(req,res)=>{
+    const ctx=req.staffAuth!,body=req.body||{};
+    if(!['investigate','approve','reject'].includes(String(body.action)))return res.status(422).json({ok:false,code:'DISCREPANCY_ACTION_INVALID',error:'اقدام رسیدگی به مغایرت معتبر نیست.'});
+    transaction(client=>resolveDiscrepancy(client,{id:String(req.params.id),action:body.action,reason:String(body.reason||''),actorUserId:ctx.user.id,actorName:ctx.user.fullName}))
+      .then(data=>{auditWarehouseAction(ctx,data.status==='resolved'?'inventory_discrepancy_resolved':data.status==='rejected'?'inventory_discrepancy_rejected':'inventory_discrepancy_investigating',String(data.id),'رسیدگی مغایرت '+String(data.discrepancy_code||data.id)+' · '+String(data.status));res.json({ok:true,data});})
+      .catch((error:any)=>error instanceof WarehouseError?res.status(error.status).json({ok:false,code:error.code,error:error.message}):res.status(503).json({ok:false,code:'DISCREPANCY_RESOLUTION_FAILED'}));
   });
 
-  router.post('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'create'), requireInventoryDatabase, (req, res) => {
-    const ctx = req.staffAuth!;
-    const { discrepancy_code, sku, location_id, system_qty, physical_qty, reason_category, reason_details } = req.body || {};
-    if (!discrepancy_code || !sku || system_qty === undefined || physical_qty === undefined || !reason_category) {
-      return res.status(400).json({ ok: false, error: 'تمام فیلدهای مغایرت الزامی است.' });
-    }
-    const difference = Number(physical_qty) - Number(system_qty);
-    const db = crmRepo.read();
-    if (db.inventoryDiscrepancies.some(d => d.discrepancy_code === discrepancy_code)) {
-      return res.status(409).json({ ok: false, error: 'کد مغایرت قبلاً ثبت شده است.' });
-    }
-    const id = `disc-${crypto.randomUUID()}`;
-    const now = nowIso();
-    const record: InventoryDiscrepancyRecord = {
-      id,
-      discrepancy_code,
-      sku,
-      location_id,
-      system_qty: Number(system_qty),
-      physical_qty: Number(physical_qty),
-      difference_qty: difference,
-      reason_category: reason_category as any,
-      reason_details,
-      reported_by_user_id: ctx.user.id,
-      reported_by_name: ctx.user.fullName,
-      reported_at: now,
-      status: 'open',
-    };
-    crmRepo.update((d) => { d.inventoryDiscrepancies.push(record); });
-    res.status(201).json({ ok: true, data: record });
-  });
+
+  router.get('/api/crm/inventory/sepidar-products',requireStaffAuth,requirePermission('supply','view'),requireInventoryDatabase,(req,res)=>{const q=String(req.query.q||'').trim().slice(0,100);transaction(client=>listCurrentSepidarProducts(client,q)).then(data=>res.json({ok:true,data})).catch((error:any)=>res.status(error instanceof WarehouseError?error.status:503).json({ok:false,code:error?.code||'SEPIDAR_PRODUCT_CATALOG_UNAVAILABLE'}));});
+  router.get('/api/crm/inventory/quarantine',requireStaffAuth,requirePermission('supply','view'),requireInventoryDatabase,(_req,res)=>{transaction(client=>listQuarantineHolds(client)).then(data=>res.json({ok:true,data})).catch(()=>res.status(503).json({ok:false,code:'QUARANTINE_READ_FAILED'}));});
+  router.post('/api/crm/inventory/quarantine',requireStaffAuth,requirePermission('supply','create'),requireInventoryDatabase,(req,res)=>{const ctx=req.staffAuth!,body=req.body||{};transaction(client=>createQuarantineHold(client,{sku:String(body.sku||''),quantity:body.quantity,locationId:body.location_id,reason:String(body.reason||''),referenceId:body.reference_id||crypto.randomUUID(),kind:body.kind==='supplier_return'?'supplier_return':'manual',supplierName:body.supplier_name,supplierReference:body.supplier_reference,actorUserId:ctx.user.id,actorName:ctx.user.fullName})).then(data=>{auditWarehouseAction(ctx,body.kind==='supplier_return'?'supplier_return_opened':'inventory_quarantined',String(data.id),'ثبت پرونده قرنطینه '+String(data.sku)+' · '+String(body.kind||'manual'));res.status(201).json({ok:true,data});}).catch((error:any)=>error instanceof WarehouseError?res.status(error.status).json({ok:false,code:error.code,error:error.message}):res.status(503).json({ok:false,code:'QUARANTINE_CREATE_FAILED'}));});
+  router.patch('/api/crm/inventory/quarantine/:id',requireStaffAuth,requirePermission('supply','edit'),requireInventoryDatabase,(req,res)=>{const ctx=req.staffAuth!,body=req.body||{};if(!['release','return'].includes(String(body.action)))return res.status(422).json({ok:false,code:'QUARANTINE_ACTION_INVALID'});transaction(client=>resolveQuarantineHold(client,{id:String(req.params.id),action:body.action,reason:String(body.reason||''),actorUserId:ctx.user.id,actorName:ctx.user.fullName})).then(data=>{auditWarehouseAction(ctx,body.action==='return'?'supplier_return_completed':'quarantine_released',String(req.params.id),'تعیین تکلیف قرنطینه '+String(req.params.id)+' · '+String(body.action));res.json({ok:true,data});}).catch((error:any)=>error instanceof WarehouseError?res.status(error.status).json({ok:false,code:error.code,error:error.message}):res.status(503).json({ok:false,code:'QUARANTINE_RESOLVE_FAILED'}));});
 
   // ==================== WAREHOUSE EXIT CHECKS ====================
   router.get('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'view'), requireInventoryDatabase, (req, res) => {
@@ -668,12 +578,21 @@ export function createInventoryFulfillmentRouter(): Router {
       .catch(() => res.status(500).json({ ok: false, code: 'EXIT_CHECK_READ_FAILED' }));
   });
 
+
+  router.get('/api/crm/warehouse/exit-checks/shipments/:shipmentId/lines',requireStaffAuth,requirePermission('shipping','view'),requireInventoryDatabase,(req,res)=>{
+    const orderId=String(req.query.order_id||''),shipmentId=String(req.params.shipmentId||'');
+    const visible=visibleWarehouseOrderIds(req);
+    if(!orderId||!visible.has(orderId))return res.status(404).json({ok:false,code:'EXIT_ORDER_SHIPMENT_INVALID'});
+    transaction(client=>readShipmentExitLines(client,shipmentId,orderId)).then(data=>res.json({ok:true,data}))
+      .catch((error:any)=>res.status(error instanceof WarehouseError?error.status:503).json({ok:false,code:error?.code||'EXIT_LINES_READ_FAILED',error:error?.message}));
+  });
+
   router.post('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'create'), requireInventoryDatabase, (req, res) => {
     if (!databaseEnabled()) {
       return res.status(503).json({ ok: false, code: 'INVENTORY_DATABASE_REQUIRED', error: 'ثبت کنترل خروج انبار فقط با اتصال فعال PostgreSQL مجاز است.' });
     }
     const ctx = req.staffAuth!;
-    const { check_code, order_id, shipment_id, items_checked, items_passed, items_failed, failure_reason, note } = req.body || {};
+    const { check_code, order_id, shipment_id, line_checks, failure_reason, note } = req.body || {};
     if (!check_code || !order_id || !shipment_id) {
       return res.status(400).json({ ok: false, error: 'کد بررسی، سفارش و مرسوله الزامی است.' });
     }
@@ -682,43 +601,22 @@ export function createInventoryFulfillmentRouter(): Router {
     const order=db.orders.find(o=>o.id===order_id&&visibleOrderIds.has(String(o.id)));
     const shipment=db.shipments.find(x=>x.id===shipment_id&&x.orderId===order_id);
     if(!order||!shipment)return res.status(404).json({ok:false,code:'EXIT_ORDER_SHIPMENT_INVALID',error:'مرسوله باید متعلق به همین سفارش باشد.'});
-    const passed=Number(items_passed),failed=Number(items_failed);
-    const checked=items_checked===undefined?passed+failed:Number(items_checked);
-    if(![checked,passed,failed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2147483647)||checked<=0||passed+failed!==checked||(failed>0&&!String(failure_reason||'').trim())){
-      return res.status(400).json({ok:false,code:'EXIT_CHECK_COUNTS_INVALID',error:'تعداد اقلام کنترل‌شده باید مثبت و برابر مجموع تأیید و رد باشد؛ برای رد دلیل وارد کنید.'});
-    }
+    if(!Array.isArray(line_checks)||line_checks.length===0)
+      return res.status(422).json({ok:false,code:'EXIT_LINE_CHECKS_REQUIRED',error:'ابتدا اقلام مرسوله را بارگذاری و تک‌تک کنترل کنید.'});
+    const checked=line_checks.length;
+    const passed=line_checks.filter((x:any)=>x?.result==='passed').length;
+    const failed=line_checks.filter((x:any)=>x?.result==='failed').length;
+    if(passed+failed!==checked||line_checks.some((x:any)=>!['passed','failed'].includes(x?.result))||
+       line_checks.some((x:any)=>x?.result==='failed'&&!String(x?.failure_reason||'').trim()))
+      return res.status(422).json({ok:false,code:'EXIT_CHECK_COUNTS_INVALID',error:'نتیجه و علت مغایرت هر قلم باید جداگانه مشخص شود.'});
     const id = `exit-${crypto.randomUUID()}`;
-    const now = nowIso();
-    const record: WarehouseExitCheckRecord = {
-      id,
-      check_code,
-      order_id,
-      shipment_id,
-      checked_by_user_id: ctx.user.id,
-      checked_by_name: ctx.user.fullName,
-      checked_at: now,
-      status: 'pending',
-      items_checked: checked,
-      items_passed: passed,
-      items_failed: failed,
-      failure_reason,
-      note,
-    };
-    transaction(async (client) => {
-      await client.query(
-        `INSERT INTO crm.warehouse_exit_checks
-          (id, source_binding, check_code, order_id, shipment_id, checked_by_user_id, checked_by_name,
-           checked_at, status, items_checked, items_passed, items_failed, failure_reason, note)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz,'pending',$9,$10,$11,$12,$13)`,
-        [id, CRM_NATIVE_INVENTORY_BINDING, String(check_code), order_id || null, shipment_id || null,
-          ctx.user.id, ctx.user.fullName, now, record.items_checked, record.items_passed,
-          record.items_failed, failure_reason || null, note || null]
-      );
-    }).then(() => {
-      res.status(201).json({ ok: true, data: record });
-    }).catch((error: any) => {
-      if (error?.code === '23505') return res.status(409).json({ ok: false, code: 'EXIT_CHECK_DUPLICATE', error: 'کد بررسی قبلاً ثبت شده است.' });
-      return res.status(500).json({ ok: false, code: 'EXIT_CHECK_PERSIST_FAILED', error: 'ثبت کنترل خروج در پایگاه داده انجام نشد.' });
+    transaction(client=>createPendingExitCheck(client,{
+      id,checkCode:String(check_code),orderId:String(order_id),shipmentId:String(shipment_id),
+      checkedLines:checked,passedLines:passed,failedLines:failed,lineChecks:line_checks,failureReason:failure_reason||line_checks.filter((x:any)=>x.result==='failed').map((x:any)=>x.failure_reason).join('؛'),
+      note,checkerUserId:ctx.user.id,checkerName:ctx.user.fullName
+    })).then(data=>res.status(201).json({ok:true,data})).catch((error:any)=>{
+      if(error instanceof WarehouseError)return res.status(error.status).json({ok:false,code:error.code,error:error.message});
+      return res.status(500).json({ok:false,code:'EXIT_CHECK_PERSIST_FAILED',error:'ثبت کنترل خروج در پایگاه داده انجام نشد.'});
     });
   });
 
@@ -769,6 +667,57 @@ export function createInventoryFulfillmentRouter(): Router {
         if (['EXIT_CHECK_ALREADY_REVIEWED','EXIT_CHECK_ITEMS_NOT_PASSED'].includes(error?.code)) return res.status(409).json({ ok: false, code: error.code, error: 'کنترل خروج قابل تأیید نیست یا قبلاً بررسی شده است.' });
         return res.status(500).json({ ok: false, code: 'EXIT_CHECK_PERSIST_FAILED', error: 'ذخیره نتیجه کنترل خروج در پایگاه داده انجام نشد.' });
       });
+  });
+
+  // Physical dispatch is deliberately separate from exit authorization.
+  // A passed check alone never releases reservations or changes physical stock.
+  router.post('/api/crm/warehouse/shipments/:id/dispatch',requireStaffAuth,requirePermission('shipping','edit'),requireInventoryDatabase,(req,res)=>{
+    const ctx=req.staffAuth!;
+    const shipmentId=String(req.params.id||'');
+    const visible=visibleWarehouseOrderIds(req);
+    transaction(async client=>{
+      const owner=await client.query('SELECT order_id FROM crm.shipments WHERE id=$1',[shipmentId]);
+      if(!owner.rows[0]||!visible.has(String(owner.rows[0].order_id)))throw new WarehouseError('SHIPMENT_NOT_FOUND','مرسوله پیدا نشد.',404);
+      return dispatchShipment(client,{shipmentId,actorUserId:ctx.user.id,actorName:ctx.user.fullName});
+    }).then(data=>{
+      if(!data.deduplicated)auditWarehouseAction(ctx,'shipment.physical_dispatch',shipmentId,'ثبت خروج فیزیکی در دفتر موجودی');
+      return res.json({ok:true,data});
+    }).catch((error:any)=>{
+      if(error instanceof WarehouseError)return res.status(error.status).json({ok:false,code:error.code,error:error.message});
+      return res.status(500).json({ok:false,code:'SHIPMENT_DISPATCH_FAILED',error:'ثبت خروج فیزیکی مرسوله انجام نشد.'});
+    });
+  });
+
+
+  // Proof-backed delivery is distinct from the physical dispatch endpoint above.
+  router.post('/api/crm/warehouse/shipments/:id/deliveries',requireStaffAuth,requirePermission('shipping','edit'),requireInventoryDatabase,async(req,res)=>{
+    const ctx=req.staffAuth!,body=req.body||{},shipmentId=String(req.params.id||'');
+    const visible=visibleWarehouseOrderIds(req);
+    try{
+      const data=await transaction(async client=>{
+        const owner=await client.query(`SELECT order_id,contact_id FROM crm.shipments WHERE id=$1`,[shipmentId]);
+        if(!owner.rows[0]||!visible.has(String(owner.rows[0].order_id)))throw new WarehouseError('SHIPMENT_NOT_FOUND','مرسوله پیدا نشد.',404);
+        const db=crmRepo.read(),order=db.orders.find(o=>o.id===String(owner.rows[0].order_id)&&o.contactId===String(owner.rows[0].contact_id));
+        if(!order||!hasFinancialClearance(order,orderFinancialEvidence(order,db.payments,db.creditReservations,db.cheques)))
+          throw new WarehouseError('FULFILLMENT_FINANCE_REQUIRED','ثبت تحویل فقط پس از تأیید مالی همان سفارش مجاز است.',409);
+        const result=await recordShipmentDelivery(client,{shipmentId,deliveryId:String(body.delivery_id||''),proofReference:String(body.proof_reference||''),
+          deliveredAt:String(body.delivered_at||''),items:Array.isArray(body.items)?body.items:[],actorUserId:ctx.user.id,actorName:ctx.user.fullName});
+        if(result.orderFullyDelivered){
+          const orderForTransition={...order,shippingStatus:'delivered',actualDeliveryDate:String(body.delivered_at).slice(0,10)};
+          const evidence=orderFinancialEvidence(orderForTransition,db.payments,db.creditReservations,db.cheques);
+          assertOrderStatusTransition({order:orderForTransition,proforma:orderForTransition.proformaId?db.proformas.find(item=>item.id===orderForTransition.proformaId):undefined,hasActiveShipments:false,evidence},'completed');
+          await client.query(`UPDATE crm.orders SET status='completed',shipping_status='delivered',updated_at=now()::text WHERE id=$1 AND status NOT IN ('cancelled','completed')`,[order.id]);
+        }
+        return result;
+      });
+      if(data.outboxEventId){try{await notifyRealtimeEvent(data.outboxEventId);}catch{/* durable outbox remains pending for listener recovery */}}
+      return res.json({ok:true,data});
+    }catch(error:any){
+      if(error instanceof WarehouseError)return res.status(error.status).json({ok:false,code:error.code,error:error.message});
+      if(error instanceof OrderWorkflowError)return res.status(error.httpStatus).json({ok:false,code:error.code,error:error.message});
+      console.error('[CRM shipment delivery]',error instanceof Error?error.message.slice(0,240):'unknown failure');
+      return res.status(503).json({ok:false,code:'SHIPMENT_DELIVERY_FAILED',error:'ثبت مدرک تحویل در دفتر انبار انجام نشد.'});
+    }
   });
 
   return router;

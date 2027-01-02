@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AuthenticatedSession, CrmBootstrapData } from '../types';
 import { crmApi } from '../services/crmApi';
+import { canAct } from '../navigation';
 import { isChequePaymentAlreadyCounted, resolveInvoiceOrderLinks, resolveReturnCurrency } from '../utils/financeLedgerLinks';
 import { amountInRial, formatCurrency, formatPersianNumber, toPersianDigits } from '../utils/persian';
 
@@ -60,6 +61,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   // Cheque modal
   const [showChequeModal, setShowChequeModal] = useState(false);
   const [chContactId, setChContactId] = useState('');
+  const [chOrderId,setChOrderId]=useState('');
   const [chKind, setChKind] = useState<'cheque' | 'installment'>('cheque');
   const [chNumber, setChNumber] = useState('');
   const [chSayyad, setChSayyad] = useState('');
@@ -69,6 +71,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
   // Credit check tool
   const [creditContactId, setCreditContactId] = useState('');
+  const [creditOrderId,setCreditOrderId]=useState('');
+  const [creditReleaseReasons,setCreditReleaseReasons]=useState<Record<string,string>>({});
   const [creditAmount, setCreditAmount] = useState(0);
   const [creditResult, setCreditResult] = useState<any | null>(null);
 
@@ -76,6 +80,15 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
     session.effective.isSuperAdmin || session.effective.commercialLimits.canApprovePayment;
   const canApproveCredit =
     session.effective.isSuperAdmin || session.effective.commercialLimits.canApproveCredit;
+  // Mirror the server's create guards so read-only finance users never see actions
+  // that will only fail with 403. Payment entry is also permitted to order creators
+  // and proforma editors; cheque entry is restricted to finance creators.
+  const canCreatePayment = session.effective.isSuperAdmin ||
+    canAct(session.effective,'finance','create') ||
+    canAct(session.effective,'orders','create') ||
+    canAct(session.effective,'proformas','edit');
+  const canCreateCheque = session.effective.isSuperAdmin ||
+    canAct(session.effective,'finance','create');
 
   const allPayments = bootstrap.payments || [];
   const payments = paginatedPayments || allPayments;
@@ -83,6 +96,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   const cheques = paginatedCheques || allCheques;
   const reservations = bootstrap.creditReservations || [];
   const orders = bootstrap.orders || [];
+  const creditOrders=orders.filter((order:any)=>order.contactId===creditContactId&&['credit','mixed'].includes(order.paymentMethod)&&['confirmed','in_progress'].includes(order.status));
   const finalInvoices = bootstrap.finalInvoices || [];
   const returnsList = bootstrap.returns || [];
   const seller = bootstrap.sellerProfile;
@@ -349,6 +363,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
         kind: chKind,
         contactId: contact?.id,
         customerName: contact?.name || 'مشتری',
+        orderId: chOrderId || undefined,
+        currency: orders.find((order:any)=>order.id===chOrderId)?.currency || 'TOMAN',
         chequeNumber: chNumber || undefined,
         sayyadId: chSayyad || undefined,
         bankName: chBank || undefined,
@@ -357,6 +373,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       });
       setShowChequeModal(false);
       setChNumber('');
+      setChOrderId('');
       setChSayyad('');
       setChAmount(0);
       setNotice({ type: 'ok', text: 'چک / قسط جدید در پیگیری مالی ثبت شد.' });
@@ -397,19 +414,39 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   };
 
   const handleReserveCredit = async () => {
-    if (!creditContactId || Number(creditAmount) <= 0) return;
+    const order=orders.find((candidate:any)=>candidate.id===creditOrderId&&candidate.contactId===creditContactId);
+    if (!creditContactId || !order || Number(creditAmount) <= 0) {
+      setNotice({type:'err',text:'مشتری، سفارش اعتباری و مبلغ مانده را انتخاب کنید.'});
+      return;
+    }
     try {
       await crmApi.reserveCustomerCredit({
         contactId: creditContactId,
+        orderId: order.id,
+        proformaId: order.proformaId || undefined,
         amount: Number(creditAmount),
-        note: 'رزرو اعتبار از پنل مالی',
+        currency: order.currency,
+        note: 'رزرو اعتبار برای مانده سفارش از پنل مالی',
       });
-      setNotice({ type: 'ok', text: 'رزرو اعتبار برای مشتری ثبت شد.' });
+      setNotice({ type: 'ok', text: 'رزرو اعتبار برای مانده همین سفارش ثبت شد.' });
       setCreditResult(null);
       await onRefresh();
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در رزرو اعتبار' });
     }
+  };
+
+  const handleReleaseCredit = async (id:string) => {
+    const reason=(creditReleaseReasons[id]||'').trim();
+    if(reason.length<5){setNotice({type:'err',text:'علت آزادسازی رزرو باید حداقل پنج نویسه باشد.'});return;}
+    setBusyId(id);
+    try{
+      await crmApi.releaseCustomerCredit(id,reason);
+      setCreditReleaseReasons(current=>({...current,[id]:''}));
+      setNotice({type:'ok',text:'رزرو اعتبار آزاد شد و وضعیت مالی سفارش دوباره محاسبه شد.'});
+      await onRefresh();
+    }catch(err:any){setNotice({type:'err',text:err?.message||'آزادسازی رزرو اعتبار ناموفق بود.'});}
+    finally{setBusyId(null);}
   };
 
   return (
@@ -494,7 +531,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       {/* TAB 1: PAYMENTS */}
       {tab === 'payments' && (
         <div className="space-y-3">
-          <div className="flex justify-end">
+          {canCreatePayment&&<div className="flex justify-end">
             <button
               type="button"
               onClick={() => { setPayMethod(''); setPayLegs([]); setPayOrderId(''); setPayCurrency(''); setShowPayModal(true); }}
@@ -503,7 +540,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               <Plus className="w-4 h-4" />
               <span>ثبت پرداخت جدید (نقدی / ترکیبی)</span>
             </button>
-          </div>
+          </div>}
           <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
@@ -549,7 +586,18 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                         </div>
                       </td>
                       <td className="py-3 px-3 tabular-nums font-bold text-crm-g900">
-                        {displayAmount(p.amount, p.currency)}
+                        <div>{displayAmount(p.amount, p.currency)}</div>
+                        {(() => {
+                          const checkLegs=(p.legs||[]).filter((leg:any)=>leg.method==='check'||leg.method==='installment');
+                          if(!checkLegs.length)return null;
+                          const expected=checkLegs.reduce((sum:number,leg:any)=>sum+Number(leg.amount||0),0);
+                          const cleared=allCheques.filter((ch:any)=>ch.paymentId===p.id&&ch.status==='cleared').reduce((sum:number,ch:any)=>sum+Number(ch.amount||0),0);
+                          const outstanding=Math.max(0,expected-cleared);
+                          return <div className="mt-1 text-[10px] font-normal leading-5 text-crm-g600">
+                            وصول چک/قسط: {displayAmount(Math.min(expected,cleared),p.currency)} · مانده تا وصول: {displayAmount(outstanding,p.currency)}
+                            {outstanding>0&&<div className="text-crm-warning">تأیید پرداخت، به‌تنهایی به معنی وصول چک یا مجوز خروج نیست.</div>}
+                          </div>;
+                        })()}
                       </td>
                       <td className="py-3 px-3">
                         <span
@@ -610,7 +658,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       {/* TAB 2: CHEQUES */}
       {tab === 'cheques' && (
         <div className="space-y-3">
-          <div className="flex justify-end">
+          {canCreateCheque&&<div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowChequeModal(true)}
@@ -619,7 +667,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               <Plus className="w-4 h-4" />
               <span>ثبت چک / قسط جدید</span>
             </button>
-          </div>
+          </div>}
           <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
@@ -648,6 +696,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                         {c.sayyadId && (
                           <div className="font-mono text-[11px] text-crm-g500">صیادی: {c.sayyadId}</div>
                         )}
+                        {c.orderId && <div className="text-[10px] text-crm-g500">سفارش: {orders.find((o:any)=>o.id===c.orderId)?.orderNumber || 'پیوند سفارش بررسی شود'}</div>}
+                        {c.paymentId && <div className="text-[10px] text-crm-g500">شناسه پرداخت: <span className="font-mono">{c.paymentId}</span></div>}
                       </td>
                       <td className="py-3 px-3 font-semibold text-crm-g900">{c.customerName}</td>
                       <td className="py-3 px-3">
@@ -660,11 +710,11 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                       <td className="py-3 px-3">
                         <select
                           value={c.status}
-                          disabled={busyId === c.id || !canApprovePayment}
+                          disabled={busyId === c.id || !canApprovePayment || ['cleared','bounced','cancelled'].includes(c.status)}
                           onChange={(e) => handleUpdateChequeStatus(c.id, e.target.value)}
                           className="px-2 py-1 border border-crm-g200 rounded bg-white text-xs"
                         >
-                          <option value="pending">در جریان</option>
+                          {c.status === 'pending' && <option value="pending">در جریان</option>}
                           <option value="cleared">پاس شده</option>
                           <option value="overdue">سررسید گذشته</option>
                           <option value="bounced">برگشتی</option>
@@ -690,7 +740,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <label className="block font-semibold text-crm-g700 mb-1">انتخاب مشتری</label>
                 <select
                   value={creditContactId}
-                  onChange={(e) => setCreditContactId(e.target.value)}
+                  onChange={(e) => {setCreditContactId(e.target.value);setCreditOrderId('');setCreditResult(null);}}
                   className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   required
                 >
@@ -703,8 +753,16 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 </select>
               </div>
               <div>
+                <label className="block font-semibold text-crm-g700 mb-1">سفارش اعتباری مرتبط</label>
+                <select value={creditOrderId} onChange={e=>{setCreditOrderId(e.target.value);setCreditResult(null);}} className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white" required>
+                  <option value="">-- انتخاب سفارش با روش اعتبار/ترکیبی --</option>
+                  {creditOrders.map((order:any)=><option key={order.id} value={order.id}>{order.orderNumber} · {order.customerName} · {formatCurrency(order.payableAmount,order.currency)}</option>)}
+                </select>
+                <div className="mt-1 text-[10px] text-crm-g500">مبلغ باید برابر مانده واقعی پس از دریافت‌های تأییدشده باشد؛ سرور مبلغ و پیوند سند را دوباره کنترل می‌کند.</div>
+              </div>
+              <div>
                 <label className="block font-semibold text-crm-g700 mb-1">
-                  مبلغ سفارش اعتباری درخواستی (تومان)
+                  مبلغ مانده اعتباری ({orders.find((o:any)=>o.id===creditOrderId)?.currency === 'IRR' ? 'ریال' : 'تومان'})
                 </label>
                 <input
                   type="number"
@@ -738,7 +796,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   {formatPersianNumber(creditResult.reservedActive || 0)} تومان
                 </div>
                 <div>مانده قابل استفاده: {formatPersianNumber(creditResult.availableCredit || 0)} تومان</div>
-                {canApproveCredit && creditResult.withinLimit && (
+                {canApproveCredit && creditResult.withinLimit && creditOrderId && (
                   <button
                     type="button"
                     onClick={handleReserveCredit}
@@ -760,15 +818,20 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
             ) : (
               <div className="divide-y divide-crm-g100">
                 {reservations.map((r: any) => (
-                  <div key={r.id} className="py-2.5 flex items-center justify-between">
-                    <div>
+                  <div key={r.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <div className="font-bold text-crm-g800">{r.customerName}</div>
                       <div className="text-[11px] text-crm-g500">{r.note || 'رزرو اعتبار'}</div>
+                      {r.orderId&&<div className="text-[10px] text-crm-g500">سفارش: {orders.find((o:any)=>o.id===r.orderId)?.orderNumber||r.orderId}</div>}
                     </div>
-                    <div className="text-left">
+                    <div className="sm:text-left space-y-1">
                       <div className="font-bold tabular-nums">{formatCurrency(r.amount, r.currency)}</div>
                       <div className="text-[10px] text-crm-g500">{r.status}</div>
                     </div>
+                    {r.status==='reserved'&&canApproveCredit&&<div className="flex flex-col sm:flex-row gap-2 sm:min-w-[280px]">
+                      <input className="w-full min-w-0 px-2 py-1.5 border border-crm-g300 rounded-lg bg-white" value={creditReleaseReasons[r.id]||''} onChange={e=>setCreditReleaseReasons(current=>({...current,[r.id]:e.target.value}))} placeholder="علت آزادسازی رزرو"/>
+                      <button type="button" disabled={busyId===r.id||(creditReleaseReasons[r.id]||'').trim().length<5} onClick={()=>void handleReleaseCredit(r.id)} className="px-3 py-1.5 bg-crm-danger-soft text-crm-danger border border-crm-danger-soft rounded-lg font-bold whitespace-nowrap">آزادسازی</button>
+                    </div>}
                   </div>
                 ))}
               </div>
@@ -1265,9 +1328,13 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               <select
                 required
                 value={chContactId}
-                onChange={(e) => setChContactId(e.target.value)}
+                onChange={(e) => {setChContactId(e.target.value);setChOrderId('');}}
                 className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
-              >
+              >              <select value={chOrderId} onChange={e=>setChOrderId(e.target.value)} className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white">
+                <option value="">چک مستقل از سفارش (در تسویه سفارش منظور نمی‌شود)</option>
+                {orders.filter((order:any)=>order.contactId===chContactId).map((order:any)=><option key={order.id} value={order.id}>{order.orderNumber}</option>)}
+              </select>
+
                 <option value="">انتخاب مشتری *</option>
                 {bootstrap.contacts.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1320,7 +1387,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <input
                   type="number"
                   min={1}
-                  placeholder="مبلغ (تومان) *"
+                  placeholder={orders.find((order:any)=>order.id===chOrderId)?.currency === 'IRR' ? "مبلغ (ریال) *" : "مبلغ (تومان) *"}
                   value={chAmount}
                   onChange={(e) => setChAmount(Number(e.target.value))}
                   className="px-3 py-2 border border-crm-g300 rounded-lg tabular-nums"

@@ -154,19 +154,29 @@ export async function createReservation(client: SqlClient, input: CreateReservat
   }
 
   const available = await availability(client, binding, sku, input.locationId || null);
-  if (Number(available.total) < Number(quantity)) {
+  // Keep the comparison in PostgreSQL numeric: JS Number rounds large decimal balances and can
+  // approve a reservation that is fractionally larger than the true available quantity.
+  const totalCheck = await client.query<{ allowed: boolean }>(
+    'SELECT $1::numeric >= $2::numeric AS allowed', [available.total, quantity]
+  );
+  if (totalCheck.rows[0]?.allowed !== true) {
     throw new InventoryReservationError(
       'INSUFFICIENT_SELLABLE_STOCK',
       `موجودی قابل فروش کافی نیست (قابل رزرو: ${available.total}).`,
       409
     );
   }
-  if (input.locationId && Number(available.location ?? 0) < Number(quantity)) {
+  if (input.locationId) {
+    const locationCheck = await client.query<{ allowed: boolean }>(
+      'SELECT $1::numeric >= $2::numeric AS allowed', [available.location ?? '0', quantity]
+    );
+    if (locationCheck.rows[0]?.allowed !== true) {
     throw new InventoryReservationError(
       'INSUFFICIENT_SELLABLE_STOCK',
       `موجودی قابل فروش در محل ${input.locationId} کافی نیست (قابل رزرو: ${available.location}).`,
       409
     );
+    }
   }
 
   const id = `rsv-${createHash('sha256').update(binding + '\0' + input.reservationCode).digest('hex').slice(0, 24)}`;
@@ -254,7 +264,12 @@ export async function stockSummary(client: SqlClient, binding: string = CRM_NATI
                        WHERE l.source_binding = $1 AND l.sku = s.sku), 0)::text AS physical,
             COALESCE((SELECT SUM(r.quantity_reserved) FROM crm.inventory_reservations r
                        WHERE r.source_binding = $1 AND r.sku = s.sku AND r.status = 'active'
-                         AND (r.expires_at IS NULL OR r.expires_at > now())), 0)::text AS reserved
+                         AND (r.expires_at IS NULL OR r.expires_at > now())), 0)::text AS reserved,
+            (COALESCE((SELECT SUM(l.quantity_delta) FROM crm.inventory_stock_ledger l
+                        WHERE l.source_binding = $1 AND l.sku = s.sku), 0)
+             - COALESCE((SELECT SUM(r.quantity_reserved) FROM crm.inventory_reservations r
+                          WHERE r.source_binding = $1 AND r.sku = s.sku AND r.status = 'active'
+                            AND (r.expires_at IS NULL OR r.expires_at > now())), 0))::text AS sellable
        FROM skus s
       ORDER BY s.sku`,
     [binding]
@@ -263,6 +278,6 @@ export async function stockSummary(client: SqlClient, binding: string = CRM_NATI
     sku: row.sku,
     physical: row.physical,
     reserved: row.reserved,
-    sellable: (Number(row.physical) - Number(row.reserved)).toString(),
+    sellable: row.sellable,
   }));
 }

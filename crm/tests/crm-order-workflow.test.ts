@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orderFinancialEvidence } from '../server/orderFinancialEvidence.ts';
+import { financialStatusFromEvidence, hasUnsettledOrderFinance, orderFinancialEvidence, verifiedCashPaymentAmount } from '../server/orderFinancialEvidence.ts';
 import {
   assertOrderStatusTransition, assertFinancialTransition, assertSupplyTransition, assertShippingTransition,
   assertExitAuthorized, assertShipmentExitCheckPassed, assertFinancialClearance, availableCredit,
@@ -118,9 +118,89 @@ test('orderFinancialEvidence counts only approved payments and active reservatio
   assert.equal(hasFinancialClearance({ financialStatus: 'credit_approved' }, { ...evidence, reservedCreditRials: 400 }), true);
 });
 
+test('only approved cash legs and actually cleared, exactly linked cheques authorize order settlement',()=>{
+  const financialOrder={id:'ord-fin-1',contactId:'contact-fin-1',payableAmount:100,currency:'TOMAN' as const};
+  const payments=[
+    {id:'pay-cash',orderId:financialOrder.id,contactId:financialOrder.contactId,method:'cash',amount:20,currency:'TOMAN',verificationStatus:'approved'},
+    {id:'pay-mixed',orderId:financialOrder.id,contactId:financialOrder.contactId,method:'mixed',amount:40,currency:'TOMAN',verificationStatus:'approved',legs:[
+      {id:'leg-cash',method:'cash',amount:10,status:'verified'},
+      {id:'leg-check',method:'check',amount:30,chequeNo:'CHK-30',status:'verified'},
+    ]},
+    {id:'pay-check',orderId:financialOrder.id,contactId:financialOrder.contactId,method:'check',amount:50,currency:'TOMAN',verificationStatus:'approved',legs:[
+      {id:'leg-pending-check',method:'check',amount:50,chequeNo:'CHK-50',status:'verified'},
+    ]},
+    {id:'pay-pending',orderId:financialOrder.id,contactId:financialOrder.contactId,method:'cash',amount:90,currency:'TOMAN',verificationStatus:'pending'},
+    {id:'pay-foreign',orderId:financialOrder.id,contactId:'other-contact',method:'cash',amount:90,currency:'TOMAN',verificationStatus:'approved'},
+  ] as any[];
+  const cheques=[
+    {id:'chq-cleared-mixed',kind:'cheque',orderId:financialOrder.id,contactId:financialOrder.contactId,paymentId:'pay-mixed',chequeNumber:'CHK-30',amount:30,currency:'TOMAN',status:'cleared'},
+    {id:'chq-pending',kind:'cheque',orderId:financialOrder.id,contactId:financialOrder.contactId,paymentId:'pay-check',chequeNumber:'CHK-50',amount:50,currency:'TOMAN',status:'pending'},
+    {id:'chq-wrong-customer',kind:'cheque',orderId:financialOrder.id,contactId:'other-contact',paymentId:'pay-mixed',chequeNumber:'CHK-30',amount:30,currency:'TOMAN',status:'cleared'},
+    {id:'chq-standalone',kind:'cheque',orderId:financialOrder.id,contactId:financialOrder.contactId,amount:5,currency:'TOMAN',status:'cleared'},
+    {id:'chq-other-order',kind:'cheque',orderId:'other-order',contactId:financialOrder.contactId,amount:90,currency:'TOMAN',status:'cleared'},
+  ] as any[];
+  const evidence=orderFinancialEvidence(financialOrder as any,payments,[],cheques);
+  assert.deepEqual(evidence,{verifiedPaidRials:650,reservedCreditRials:0,payableRials:1000});
+  assert.equal(verifiedCashPaymentAmount(payments[1]),10);
+  assert.equal(verifiedCashPaymentAmount(payments[0]),20);
+  assert.equal(verifiedCashPaymentAmount(payments[2]),0);
+  assert.equal(verifiedCashPaymentAmount(payments[3]),0);
+  assert.equal(financialStatusFromEvidence(evidence),'partially_paid');
+  assert.equal(financialStatusFromEvidence({...evidence,reservedCreditRials:350}),'credit_approved');
+  assert.equal(financialStatusFromEvidence({...evidence,verifiedPaidRials:1000}),'paid');
+  assert.equal(hasFinancialClearance({financialStatus:'paid'},evidence),false);
+  assert.equal(hasFinancialClearance({financialStatus:'partially_paid'},evidence),false);
+  const creditCovered={...evidence,reservedCreditRials:350};
+  assert.equal(financialStatusFromEvidence(creditCovered),'credit_approved');
+  assert.equal(hasFinancialClearance({financialStatus:'credit_approved'},creditCovered),true);
+  assert.equal(codeOf(()=>assertExitAuthorized(ctx(order({status:'confirmed',supplyStatus:'ready',financialStatus:'partially_paid'}),{evidence}))), 'FULFILLMENT_FINANCE_REQUIRED');
+  assert.equal(codeOf(()=>assertExitAuthorized(ctx(order({status:'confirmed',supplyStatus:'ready',financialStatus:'credit_approved'}),{evidence:creditCovered}))), null);
+});
+
+test('a cleared cheque remains real receipt evidence even if another leg in its parent payment is rejected',()=>{
+  const order={id:'ord-rejected-parent',contactId:'contact-rejected-parent',payableAmount:100,currency:'IRR' as const};
+  const payment={id:'pay-rejected-parent',orderId:order.id,contactId:order.contactId,method:'mixed',amount:100,currency:'IRR',verificationStatus:'rejected',legs:[
+    {id:'leg-cleared-check',method:'check',amount:40,chequeNo:'CHK-40',status:'rejected'},
+    {id:'leg-rejected-cash',method:'cash',amount:60,status:'rejected'},
+  ]} as any;
+  const cheque={id:'chq-cleared-despite-parent',kind:'cheque',orderId:order.id,contactId:order.contactId,paymentId:payment.id,chequeNumber:'CHK-40',amount:40,currency:'IRR',status:'cleared'} as any;
+  const evidence=orderFinancialEvidence(order as any,[payment],[],[cheque]);
+  assert.equal(evidence.verifiedPaidRials,40);
+  assert.equal(verifiedCashPaymentAmount(payment),0);
+  assert.equal(hasFinancialClearance({financialStatus:'partially_paid'},evidence),false);
+});
+
+test('credit reservation waits for every pending payment and cheque decision on the same order',()=>{
+  const order={id:'ord-pending',contactId:'contact-pending'};
+  const payments=[{id:'p1',orderId:order.id,contactId:order.contactId,verificationStatus:'pending'}] as any[];
+  const cheques=[{id:'c1',orderId:order.id,contactId:order.contactId,status:'cleared'}] as any[];
+  assert.equal(hasUnsettledOrderFinance(order as any,payments,cheques),true);
+  payments[0].verificationStatus='approved';
+  cheques[0].status='overdue';
+  assert.equal(hasUnsettledOrderFinance(order as any,payments,cheques),true);
+  cheques[0].status='bounced';
+  assert.equal(hasUnsettledOrderFinance(order as any,payments,cheques),false);
+  assert.equal(hasUnsettledOrderFinance({id:'another-order',contactId:order.contactId} as any,payments,cheques),false);
+});
+
+test('a cheque linked to a different amount, currency, customer or order is not settlement evidence',()=>{
+  const order={id:'ord-exact',contactId:'contact-exact',payableAmount:100,currency:'IRR' as const};
+  const payment={id:'pay-exact',orderId:order.id,contactId:order.contactId,method:'check',amount:100,currency:'IRR',verificationStatus:'approved',legs:[
+    {id:'leg-exact',method:'check',amount:100,chequeNo:'SAYYAD-1',status:'verified'},
+  ]} as any;
+  const bad=[
+    {id:'a',kind:'cheque',orderId:order.id,contactId:order.contactId,paymentId:payment.id,chequeNumber:'SAYYAD-1',amount:99,currency:'IRR',status:'cleared'},
+    {id:'b',kind:'cheque',orderId:order.id,contactId:order.contactId,paymentId:payment.id,chequeNumber:'SAYYAD-1',amount:100,currency:'TOMAN',status:'cleared'},
+    {id:'c',kind:'cheque',orderId:'other',contactId:order.contactId,paymentId:payment.id,chequeNumber:'SAYYAD-1',amount:100,currency:'IRR',status:'cleared'},
+  ] as any[];
+  assert.equal(orderFinancialEvidence(order as any,[payment],[],bad).verifiedPaidRials,0);
+});
+
 test('financial transitions follow the table; paid is terminal', () => {
   assert.equal(codeOf(() => assertFinancialTransition('unpaid', 'paid')), null);
   assert.equal(codeOf(() => assertFinancialTransition('paid', 'unpaid')), 'FINANCIAL_TRANSITION_INVALID');
+  assert.equal(codeOf(() => assertFinancialTransition('credit_approved', 'partially_paid')), null);
+  assert.equal(codeOf(() => assertFinancialTransition('credit_approved', 'unpaid')), null);
   assert.equal(codeOf(() => assertFinancialTransition('unpaid', 'bogus')), 'FINANCIAL_STATUS_INVALID');
 });
 

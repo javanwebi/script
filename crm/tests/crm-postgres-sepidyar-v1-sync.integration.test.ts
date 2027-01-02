@@ -2,7 +2,7 @@ import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {closeDatabase,transaction} from '../../server/db/connection.ts';
 import {readSepidyarV1CustomerProfile} from '../server/sepidyarCustomerProfile.ts';
-import {configureSepidyarV1Sync,runSepidyarV1SyncCycle,resolveSepidyarV1ContactPartyRef,readSepidyarV1ReferencePage,readSepidyarV1SalesDocumentsPage,persistSepidyarSalesDocuments} from '../server/sepidyarV1SyncService.ts';
+import {configureSepidyarV1Sync,runSepidyarV1SyncCycle,resolveSepidyarV1ContactPartyRef,readSepidyarV1ReferencePage,readSepidyarV1SalesDocumentsPage,persistSepidyarSalesDocuments,publishSepidyarDocumentOwnerEvents,changedSepidyarDocumentPartyRefs} from '../server/sepidyarV1SyncService.ts';
 
 const databaseUrl=process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL;
 if(!databaseUrl)throw new Error('CRM_ROUNDTRIP_TEST_DATABASE_URL_REQUIRED');
@@ -96,12 +96,8 @@ test('persists V1 snapshots and syncs customers independently when another selec
     ORDER BY created_at,id`,
   [config.sourceBinding+':customers']
  )).rows);
- assert.equal(syncEvents.length,1,'successful Sepidyar customer snapshot must publish one outbox event');
- assert.equal(syncEvents[0].aggregate_type,'contact');
- assert.equal(syncEvents[0].payload.resource,'customers');
- assert.equal(Number(syncEvents[0].payload.rowCount),1);
- assert.equal(Number(syncEvents[0].payload.generation),Number(config.generation));
- assert.equal(typeof syncEvents[0].payload.readAt,'string');
+ assert.equal(syncEvents.length,0,'initial customer import must not emit a customer notification');
+
  // A recurring import must not overwrite an operator's manual CRM edit or churn the contact row.
  const manualBefore=await transaction(async client=>{
   await client.query("UPDATE crm.contacts SET phone='manual-preserved' WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
@@ -133,6 +129,11 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(changedCustomer.id,manualBefore.id);
  assert.equal(changedCustomer.name,'CI V1 Renamed');
  assert.equal(changedCustomer.phone,'manual-preserved');
+ const customerChangeEventRows=await transaction(async client=>(await client.query(
+  `SELECT id,payload,correlation_id FROM crm."event_outbox" WHERE event_type='sepidyar_resource_synced' AND aggregate_id=$1 ORDER BY created_at,id`,
+  [config.sourceBinding+':customers']
+ )).rows);
+ assert.equal(customerChangeEventRows.length,1,JSON.stringify({resources:changedResult.resources,events:customerChangeEventRows}));
 
  // A reviewed canonical customer link takes precedence over source-owned contacts.
  await transaction(async client=>{
@@ -142,6 +143,21 @@ test('persists V1 snapshots and syncs customers independently when another selec
    VALUES($1,$2,'501','CI-V1-501',1,'ci-test')
    ON CONFLICT(source_binding,contact_id) DO NOTHING
   `,[config.sourceBinding,verified.contact[0].id]);
+  await client.query(`UPDATE crm.contacts SET portal_account_enabled=true,portal_account_status='active',
+    portal_account_portal_user_id='ci-portal-user' WHERE id=$1`,[verified.contact[0].id]);
+  const firstOwnerEvent=await publishSepidyarDocumentOwnerEvents(client,config.sourceBinding,'quotations',Number(config.generation),['501'],'fixture-snapshot-a');
+  assert.equal(firstOwnerEvent,1);
+  const duplicateOwnerEvent=await publishSepidyarDocumentOwnerEvents(client,config.sourceBinding,'quotations',Number(config.generation),['501'],'fixture-snapshot-a');
+  assert.equal(duplicateOwnerEvent,0,'a deduplicated conflict is not reported as a newly published event');
+  const ownerEvents=await client.query(`SELECT aggregate_type,payload FROM crm."event_outbox"
+    WHERE event_type='customer_workspace_changed' AND correlation_id=$1`,[config.sourceBinding]);
+  assert.equal(ownerEvents.rows.length,1,'same owner and same source snapshot must create one outbox event');
+  assert.equal(ownerEvents.rows[0].aggregate_type,'portal_customer');
+  assert.equal(ownerEvents.rows[0].payload.customerKey,'ci-portal-user');
+  assert.equal(ownerEvents.rows[0].payload.resource,'quotations');
+  await client.query(`UPDATE crm.contacts SET portal_account_enabled=false WHERE id=$1`,[verified.contact[0].id]);
+  const disabledOwnerEvent=await publishSepidyarDocumentOwnerEvents(client,config.sourceBinding,'quotations',Number(config.generation),['501'],'fixture-snapshot-b');
+  assert.equal(disabledOwnerEvent,0,'disabled customer portal must not receive source-change events');
   assert.equal(await resolveSepidyarV1ContactPartyRef(client,config.sourceBinding,verified.contact[0].id),'501');
  });
  // A newly received accounting quotation enters the sales queue once, and a
@@ -254,6 +270,76 @@ test('persists V1 snapshots and syncs customers independently when another selec
  });
 });
 
+
+
+test('a late successful old-generation worker cannot overwrite the newer committed Sepidyar snapshot',async()=>{
+ const origin='https://v1-generation-race-ci.example.test',username='v1-generation-race-operator',password='v1-generation-race-password';
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots');
+  await client.query('DELETE FROM crm.contacts WHERE external_id LIKE $1',['sepidyar:%']);
+  await client.query('DELETE FROM crm.sepidar_customer_links');
+ });
+ const first=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources:['customers']}));
+ const token='ci.header.signature-with-sufficient-length';
+ let reached!:()=>void;
+ const oldRequestStarted=new Promise<void>(resolve=>{reached=resolve;});
+ let releaseOld!:(response:Response)=>void;
+ const oldResponse=new Promise<Response>(resolve=>{releaseOld=resolve;});
+ const oldRequest:typeof fetch=async input=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Party/Get')){
+   reached();
+   return oldResponse;
+  }
+  throw new Error('unexpected old-generation request');
+ };
+ const oldWorker=runSepidyarV1SyncCycle(process.env,oldRequest);
+ await oldRequestStarted;
+ const second=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources:['customers']}));
+ assert.equal(second.generation,first.generation+1);
+ const newRequest:typeof fetch=async input=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:501,type:'1',name:'Newest CI Customer',lastName:'',code:'GEN-RACE-501',
+   isCustomer:true,phone:'02100000001',email:'new-generation@example.test',maximumCredit:0
+  }]}});
+  throw new Error('unexpected new-generation request');
+ };
+ const newest=await runSepidyarV1SyncCycle(process.env,newRequest);
+ assert.deepEqual(newest.resources,[{resource:'customers',state:'ok',rowCount:1}]);
+ releaseOld(Response.json({success:true,data:{party:[{
+  partyId:501,type:'1',name:'Stale CI Customer',lastName:'',code:'GEN-RACE-501',
+  isCustomer:true,phone:'02100000002',email:'stale-generation@example.test',maximumCredit:0
+ }]} }));
+ const stale=await oldWorker;
+ assert.deepEqual(stale.resources,[{resource:'customers',state:'stale',rowCount:null}]);
+ const persisted=await transaction(async client=>{
+  const snapshot=await client.query("SELECT generation,rows->0->>'name' AS name FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource='customers'",[second.sourceBinding]);
+  const state=await client.query("SELECT generation,state,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource='customers'",[second.sourceBinding]);
+  const contact=await client.query("SELECT name,email FROM crm.contacts WHERE external_id=$1",['sepidyar:'+second.sourceBinding+':501']);
+  const config=await client.query('SELECT generation,state FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  return {snapshot:snapshot.rows[0],state:state.rows[0],contact:contact.rows[0],config:config.rows[0]};
+ });
+ assert.equal(Number(persisted.snapshot.generation),second.generation);
+ assert.equal(persisted.snapshot.name,'Newest CI Customer');
+ assert.equal(Number(persisted.state.generation),second.generation);
+ assert.equal(persisted.state.state,'ok');
+ assert.equal(persisted.state.last_error_code,null);
+ assert.equal(Number(persisted.config.generation),second.generation);
+ assert.equal(persisted.contact.name,'Newest CI Customer');
+ assert.equal(persisted.contact.email,'new-generation@example.test');
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidar_customer_links WHERE source_binding=$1',[second.sourceBinding]);
+  await client.query('DELETE FROM crm.contacts WHERE external_id=$1',['sepidyar:'+second.sourceBinding+':501']);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[second.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[second.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+ });
+});
 
 test('normalizes products, warehouses and stock balances with enforced source dependencies',async()=>{
  const origin='http://78.39.83.109:8585',username='v1-reference-operator',password='v1-reference-password';
@@ -441,6 +527,23 @@ test('imports all seven live-verified reference resources into typed relational 
 });
 
 
+
+test('Sepidyar document invalidations distinguish initial baselines, identical repeats, changes, transfers and removals',()=>{
+ const original={quotationID:7,customerPartyRef:501,netPrice:100,quotationItem:[{quotationItemID:71,quantity:2}]};
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('quotations',undefined,[original]),[]);
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('quotations',[original],[{quotationItem:[{quantity:2,quotationItemID:71}],netPrice:100,customerPartyRef:501,quotationID:7}]),[],
+  'JSON key order changes are not source changes');
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('quotations',[],[original]),['501']);
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('quotations',[original],[{...original,netPrice:101}]),['501']);
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('quotations',[original],[{...original,customerPartyRef:502}]),['501','502'],
+  'a document owner transfer invalidates both the old and new customer workspace');
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('quotations',[original],[]),['501']);
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('quotations',[{quotationID:'unstable',customerPartyRef:501}],[]),[],
+  'a document without a stable numeric source identity never creates an owner invalidation');
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('invoices',[{invoiceID:9,customerPartyRef:501}],[]),['501']);
+ assert.deepEqual(changedSepidyarDocumentPartyRefs('returnedInvoices',[{returnedInvoiceID:10,customerPartyRef:501}],[]),['501']);
+});
+
 test('imports verified Sepidyar quotations, invoices and returns as source-owned customer dossier documents',async()=>{
  const origin='http://78.39.83.109:8585',username='v1-sales-doc-ci',password='v1-sales-doc-password';
  await transaction(async client=>{
@@ -520,11 +623,9 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
     ORDER BY aggregate_id`,
   [config.sourceBinding]
  )).rows);
- assert.deepEqual(syncEvents.map(x=>[x.aggregate_type,x.aggregate_id.split(':').at(-1)]),[
-  ['order','invoices'],['proforma','quotations'],['order','returnedInvoices']
- ]);
+ assert.deepEqual(syncEvents,[],'initial import of historical sales documents must not emit customer-facing events');
  assert.ok(syncEvents.every(x=>x.payload.rowCount===1));
- assert.equal(syncEvents.length,3,'each committed sales document snapshot must emit one event');
+ assert.equal(syncEvents.length,0,'identical repeat of initial document snapshots must remain silent');
  assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
  assert.equal(page.page.records.find(x=>x.resource==='invoices')?.items[0].item_ref,'601');
  const quotationStocks=page.page.records.find(x=>x.resource==='quotations')?.items[0].stocks;
@@ -544,6 +645,56 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.equal(after.docs,3);
  assert.equal(after.lines,3);
  assert.equal(after.stocks,3);
+
+ // Link the verified source party to exactly one active portal owner. A changed
+ // official document must invalidate that customer's workspace, not staff sockets.
+ await transaction(async client=>{
+  const contact=(await client.query("SELECT id FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501'])).rows[0];
+  assert.ok(contact?.id,'source customer must exist before owner linking');
+  await client.query(`INSERT INTO crm.sepidar_customer_links
+    (source_binding,contact_id,source_customer_id,accounting_code,generation,approved_by)
+    VALUES($1,$2,'501','CI-SALES-501',1,'ci-test')
+    ON CONFLICT(source_binding,contact_id) DO NOTHING`,[config.sourceBinding,contact.id]);
+  await client.query(`UPDATE crm.contacts SET portal_account_enabled=true,portal_account_status='active',
+    portal_account_portal_user_id='ci-sales-portal' WHERE id=$1`,[contact.id]);
+ });
+ const baselineQuotation=docs.quotations[0];
+ docs.quotations=[{...baselineQuotation,netPrice:41}];
+ const changedDocument=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(changedDocument.resources.find(x=>x.resource==='quotations')?.state,'ok');
+ const ownerInvalidations=async(resource?:string)=>transaction(async client=>(await client.query(`
+  SELECT id,payload FROM crm."event_outbox"
+   WHERE event_type='customer_workspace_changed' AND aggregate_type='portal_customer'
+     AND correlation_id=$1 AND ($2::text IS NULL OR payload->>'resource'=$2)
+   ORDER BY id`,[config.sourceBinding,resource??null])).rows);
+ const afterChange=await ownerInvalidations();
+ assert.equal(afterChange.length,1,'one changed source document snapshot creates one owner-scoped invalidation');
+ assert.equal(afterChange[0].payload.customerKey,'ci-sales-portal');
+ assert.equal(afterChange[0].payload.resource,'quotations');
+ const unchangedDocument=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(unchangedDocument.resources.find(x=>x.resource==='quotations')?.state,'ok');
+ assert.equal((await ownerInvalidations()).length,1,'an identical subsequent source snapshot is silent');
+ const revertedDocument=await runSepidyarV1SyncCycle(process.env,async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,data:{quotations:[baselineQuotation]}});
+  return request(input,init);
+ });
+ assert.equal(revertedDocument.resources.find(x=>x.resource==='quotations')?.state,'ok');
+ assert.equal((await ownerInvalidations()).length,2,'A→B→A is a second real customer invalidation');
+ const resourceInvalidations=async()=>transaction(async client=>(await client.query(
+  `SELECT id FROM crm."event_outbox" WHERE event_type='sepidyar_resource_synced'
+    AND aggregate_id=$1 ORDER BY id`,[config.sourceBinding+':quotations'])).rows);
+ assert.equal((await resourceInvalidations()).length,2,'staff resource invalidations preserve source transitions');
+ const repeatedRevert=await runSepidyarV1SyncCycle(process.env,async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,data:{quotations:[baselineQuotation]}});
+  return request(input,init);
+ });
+ assert.equal(repeatedRevert.resources.find(x=>x.resource==='quotations')?.state,'ok');
+ assert.equal((await ownerInvalidations()).length,2,'identical replays do not create customer duplicates');
+ assert.equal((await resourceInvalidations()).length,2,'identical replays do not create staff duplicates');
+ const returnedToB=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(returnedToB.resources.find(x=>x.resource==='quotations')?.state,'ok');
+ assert.equal((await ownerInvalidations()).length,3,'the same A→B content transition at a later source read is a new legitimate event');
+ assert.equal((await resourceInvalidations()).length,3,'staff receives the later legitimate transition exactly once');
  // A malformed nested stock payload must not replace the last successful source observation.
  const malformed:typeof fetch=async(input,init)=>{
   if(String(input).endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,
@@ -552,7 +703,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  };
  const rejected=await runSepidyarV1SyncCycle(process.env,malformed);
  assert.equal(rejected.resources.find(x=>x.resource==='quotations')?.state,'failed');
- assert.equal(loginCalls,3,'a failed resource does not trigger redundant logins within its cycle');
+ assert.equal(loginCalls,8,'each of the eight sync cycles reuses one login across all selected resources, including a failed resource');
  const preserved=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0}));
  assert.equal(preserved.records.find(x=>x.resource==='quotations')?.items[0].stocks.length,2);
  const other=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'999',pageSize:20,offset:0}));
@@ -592,6 +743,9 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.equal(archived.contacts,1);
  assert.equal(archived.queue.status,'closed_in_sepidar');
  assert.equal(archived.queue.source_fingerprint,'missing_from_source');
+ assert.equal((await ownerInvalidations()).length,6,'a complete source deletion invalidates quotation, invoice and returned-invoice workspaces for the owner');
+ assert.equal((await ownerInvalidations('quotations')).length,4,'the quotation deletion creates exactly one quotation invalidation');
+ assert.equal((await resourceInvalidations()).length,4,'the staff quotation resource invalidation records the deletion transition');
  const restored=await runSepidyarV1SyncCycle(process.env,request);
  assert.ok(restored.resources.every(x=>x.state==='ok'));
  const restoredState=await transaction(async client=>({
@@ -604,6 +758,9 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.equal(restoredState.page.total,3);
  assert.ok(restoredState.page.records.every(x=>x.source_missing===false));
  assert.equal(restoredState.queue.status,'needs_review');
+ assert.equal((await ownerInvalidations()).length,9,'restoring all three official document resources creates one invalidation per resource');
+ assert.equal((await ownerInvalidations('quotations')).length,5,'restoring the quotation creates one new quotation invalidation');
+ assert.equal((await resourceInvalidations()).length,5,'the staff quotation resource invalidation records the restoration transition');
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);

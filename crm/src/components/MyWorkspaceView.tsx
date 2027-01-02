@@ -101,6 +101,8 @@ export default function MyWorkspaceView({
   const payments = bootstrap.payments || [];
   const supplyRequests = bootstrap.supplyRequests || [];
   const shipments = bootstrap.shipments || [];
+  const customerReturns = bootstrap.returns || [];
+  const pendingCustomerReturns = customerReturns.filter((r:any)=>!['completed','rejected'].includes(r.status));
 
   const openInquiries = inquiries.filter(
     (i: any) => !['converted', 'cancelled'].includes(i.status)
@@ -329,7 +331,8 @@ export default function MyWorkspaceView({
           {id:'orders-supply',module:'supply',label:'اقلام نیازمند تأمین',hint:toPersianDigits(shortageSupply.length)+' مورد'},
           {id:'warehouse-exit',module:'shipping',label:'کنترل خروج انبار',hint:'تأیید کنترل مرسوله'},
           {id:'orders-shipping',module:'shipping',label:'ارسال و تحویل',hint:toPersianDigits(delayedShipments.length)+' دارای تأخیر'},
-          {id:'finance',module:'finance',label:'بررسی پرداخت',hint:toPersianDigits(pendingPayments.length)+' در انتظار'}] as const).filter(item=>canViewModule(session.effective,item.module)).map(item=><button key={item.id} type="button" className="crm-summary-metric text-right" onClick={()=>onNavigate(item.id)}><span className="font-semibold">{item.label}</span><small>{item.hint}</small><ArrowLeft size={15}/></button>)}
+          {id:'finance',module:'finance',label:'بررسی پرداخت',hint:toPersianDigits(pendingPayments.length)+' در انتظار'},
+          {id:'orders-returns',module:'returns',label:'مرجوعی مشتری و خدمات پس از فروش',hint:toPersianDigits(pendingCustomerReturns.length)+' پرونده باز'}] as const).filter(item=>canViewModule(session.effective,item.module)).map(item=><button key={item.id} type="button" className="crm-summary-metric text-right" onClick={()=>onNavigate(item.id)}><span className="font-semibold">{item.label}</span><small>{item.hint}</small><ArrowLeft size={15}/></button>)}
       </section>}
       <div className="crm-daily-inbox">
         {canViewModule(session.effective, 'inquiries') && <section className="crm-inbox-panel" aria-label="درخواست‌های فروش">
