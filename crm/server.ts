@@ -1,4 +1,5 @@
 import {readDocumentPartyMap} from './server/sepidarDocumentIdentity.ts';
+import {isSepidarProformaDecisionExpired,sepidarProformaDecisionDeadline} from './shared/sepidarDocumentWorkspace.ts';
 import {readOfficialQuotationStock} from './server/officialQuotationStock.ts';
 import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue } from './server/salesLifecycle.ts';
 import express, { Request, Response, NextFunction } from 'express';
@@ -16,6 +17,9 @@ import {
   startRealtimeBroadcaster,
   stopRealtimeBroadcaster,
   addRealtimeClient,
+  addPortalRealtimeClient,
+  publishPortalRealtimeEvent,
+  touchRealtimeClient,
   removeRealtimeClient,
   getRealtimeClientCount,
   buildOutboxEvent,
@@ -129,6 +133,7 @@ type WsTicket = {
   used: boolean;
 };
 const wsTickets = new Map<string, WsTicket>();
+const portalWsTickets = new Map<string,{customerKey:string;expiresAt:number;used:boolean}>();
 const WS_TICKET_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 function issueWsTicket(
@@ -158,6 +163,17 @@ function issueWsTicket(
   return ticket;
 }
 
+function issuePortalWsTicket(customerKey:string):string{
+  const ticket='wsp-'+crypto.randomUUID();
+  portalWsTickets.set(ticket,{customerKey,expiresAt:Date.now()+WS_TICKET_TTL_MS,used:false});
+  if(portalWsTickets.size>1000){const now=Date.now();for(const [key,value] of portalWsTickets)if(value.used||value.expiresAt<now)portalWsTickets.delete(key);}
+  return ticket;
+}
+function consumePortalWsTicket(ticket:string):string|null{
+  const value=portalWsTickets.get(ticket);
+  if(!value||value.used||value.expiresAt<Date.now())return null;
+  value.used=true;portalWsTickets.delete(ticket);return value.customerKey;
+}
 function consumeWsTicket(ticket: string): {
   userId: string;
   dataScope: DataScopeType | null;
@@ -2204,26 +2220,34 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-sales-documents', requireWe
         const sourceContact = matches[0].sourceSystem === 'sepidyar_v1';
         return { customerKey, status: claims.rows.length || sourceContact ? 'identity_unverified' : 'not_linked', records: [], total: 0, page, pageSize, hasMore: false };
       }
-      const resources = ['invoices', 'returnedInvoices'];
+      const resources = ['quotations','invoices','returnedInvoices'];
       const count = await client.query(`
         SELECT count(*)::int AS total
           FROM crm.sepidyar_v1_sales_documents d
          WHERE d.source_binding=$1 AND d.customer_party_ref::text=$2
            AND d.resource=ANY($3::text[]) AND d.removed_from_source_at IS NULL
-      `, [binding, partyRef, resources]);
+           AND (d.resource<>'quotations' OR EXISTS(
+             SELECT 1 FROM crm.sepidyar_v1_proforma_delivery q
+             WHERE q.source_binding=d.source_binding AND q.external_document_id=d.external_id
+               AND q.contact_id=$4 AND q.status IN ('historical','historical_unmatched','closed_in_sepidar')
+           ))
+      `, [binding, partyRef, resources, contactId]);
       const docs = await client.query(`
         SELECT d.resource,d.external_id,d.document_number,d.document_date,d.customer_name,
                d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,d.closed,
-               currency.title AS currency_title
+               currency.title AS currency_title,q.status AS delivery_status
           FROM crm.sepidyar_v1_sales_documents d
+          LEFT JOIN crm.sepidyar_v1_proforma_delivery q
+            ON q.source_binding=d.source_binding AND q.external_document_id=d.external_id AND d.resource='quotations'
           LEFT JOIN crm.sepidyar_v1_reference_records currency
             ON currency.source_binding=d.source_binding AND currency.resource='currencies'
            AND currency.external_id=d.currency_ref
          WHERE d.source_binding=$1 AND d.customer_party_ref::text=$2
            AND d.resource=ANY($3::text[]) AND d.removed_from_source_at IS NULL
+           AND (d.resource<>'quotations' OR (q.contact_id=$4 AND q.status IN ('historical','historical_unmatched','closed_in_sepidar')))
          ORDER BY d.document_date DESC NULLS LAST,d.external_id DESC
-         LIMIT $4 OFFSET $5
-      `, [binding, partyRef, resources, pageSize, (page - 1) * pageSize]);
+         LIMIT $5 OFFSET $6
+      `, [binding, partyRef, resources, contactId, pageSize, (page - 1) * pageSize]);
       const resourceKeys = docs.rows.map((row: any) => String(row.resource));
       const documentIds = docs.rows.map((row: any) => String(row.external_id));
       const items = docs.rows.length ? await client.query(`
@@ -2263,7 +2287,8 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-sales-documents', requireWe
           id: `sepidyar-v1:${binding}:${resource}:${row.external_id}`,
           externalDocumentId: String(row.external_id),
           resource,
-          resourceLabel: resource === 'invoices' ? 'فاکتور رسمی' : 'فاکتور برگشتی',
+          resourceLabel: resource === 'quotations' ? 'پیش‌فاکتور تاریخی سپیدار' : resource === 'invoices' ? 'فاکتور رسمی' : 'فاکتور برگشتی',
+          deliveryStatus: row.delivery_status || null,
           documentNumber: String(row.document_number || row.external_id).slice(0, 120),
           documentDate: String(row.document_date || ''),
           customerName: String(row.customer_name || '').slice(0, 240),
@@ -2313,6 +2338,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
       if(identity.size!==1)return {customerKey,records:[],total:0};
       const docs = await client.query(`
         SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
+               q.sent_at,q.viewed_at,q.customer_action_at,
                d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
                d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,
                currency.title AS currency_title,d.closed
@@ -2366,6 +2392,13 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
         status: row.status,
         customerAction: row.customer_action,
         customerNote: row.customer_note,
+        sentAt: row.sent_at ? new Date(row.sent_at).toISOString() : null,
+        viewedAt: row.viewed_at ? new Date(row.viewed_at).toISOString() : null,
+        customerActionAt: row.customer_action_at ? new Date(row.customer_action_at).toISOString() : null,
+        expiresAt: sepidarProformaDecisionDeadline(row.sent_at,row.expiration_date),
+        expired: isSepidarProformaDecisionExpired(row.sent_at,row.expiration_date),
+        pdfAvailable: false,
+        pdfUnavailableReason: 'SEPIDAR_OFFICIAL_PDF_ENDPOINT_UNAVAILABLE',
         baseAmount: row.price === null ? null : Number(row.price),
         discount: row.discount === null ? null : Number(row.discount),
         addition: row.addition === null ? null : Number(row.addition),
@@ -2424,7 +2457,12 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', req
             (source_binding,external_document_id,contact_id,event_type,actor_name)
           VALUES($1,$2,$3,'viewed','پنل مشتری')
         `, [binding, externalId, matches[0].id]);
-        return { error: null as null, status: 'viewed', deduplicated: false };
+        const outbox=await client.query(`
+          INSERT INTO crm."event_outbox"(id,event_type,aggregate_type,aggregate_id,payload,version,created_at,processed_at,retry_count)
+          VALUES('evt-'||gen_random_uuid()::text,'customer_workspace_changed','portal_customer',$1,jsonb_build_object('customerKey',$2::text),1,now(),NULL,0)
+          RETURNING id
+        `,[matches[0].id,customerKey]);
+        return { error: null as null, status: 'viewed', deduplicated: false, eventId: String(outbox.rows[0]?.id||'') };
       }
       const existing = await client.query(`
         SELECT status FROM crm.sepidyar_v1_proforma_delivery
@@ -2434,10 +2472,14 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', req
       if (existing.rows[0]?.status === 'viewed') return { error: null as null, status: 'viewed', deduplicated: true };
       return { error: 'NOT_PUBLISHED' as const };
     });
+    if (result.error === null && 'eventId' in result && result.eventId) await publishPortalRealtimeEvent(result.eventId, customerKey);
     if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
     if (result.error === 'NOT_PUBLISHED') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_PUBLISHED' });
     return res.json({ ok: true, data: result });
-  } catch {
+  } catch (error) {
+    // Keep SQL/provider detail out of the customer response; retain a bounded
+    // server-side diagnostic so pilot failures can be traced without leaking data.
+    console.error('[CRM portal proforma viewed]', error instanceof Error ? error.message.slice(0,240) : 'unknown failure');
     return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMA_VIEW_FAILED' });
   }
 });
@@ -2449,8 +2491,9 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
   const action = req.body?.action;
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
   if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
-  if (!/^\d{1,15}$/.test(externalId) || !['approve','reject','revise'].includes(action)) {
-    return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ACTION_INVALID' });
+  if (!/^\d{1,15}$/.test(externalId) || !['approve','reject','revise'].includes(action) ||
+      (['reject','revise'].includes(String(action)) && !note)) {
+    return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ACTION_INVALID', error: 'برای رد یا درخواست اصلاح، علت باید ثبت شود.' });
   }
   const matches = crmRepo.read().contacts.filter(contact =>
     contact.portalAccount?.enabled === true &&
@@ -2474,7 +2517,7 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
       if(identity.size!==1)return {error:'NOT_FOUND_OR_NOT_SENT' as const};
       if(action==='approve'){
         const owned=await client.query(`
-          SELECT q.status FROM crm.sepidyar_v1_proforma_delivery q
+          SELECT q.status,q.sent_at,d.expiration_date FROM crm.sepidyar_v1_proforma_delivery q
           JOIN crm.sepidyar_v1_sales_documents d ON d.source_binding=q.source_binding AND d.resource='quotations' AND d.external_id=q.external_document_id
           WHERE q.source_binding=$1 AND q.external_document_id=$2 AND q.contact_id=$3
             AND q.source_fingerprint IS DISTINCT FROM 'missing_from_source'
@@ -2483,6 +2526,8 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
         `,[binding,externalId,contactId,partyRef]);
         if(owned.rows[0]?.status==='approved')return {error:null as null,status:'approved',deduplicated:true};
         if(!['sent','viewed'].includes(owned.rows[0]?.status))return {error:'NOT_FOUND_OR_NOT_SENT' as const};
+        if(action==='approve'&&isSepidarProformaDecisionExpired(owned.rows[0]?.sent_at,owned.rows[0]?.expiration_date))
+          return {error:'EXPIRED' as const};
         const stock=(await readOfficialQuotationStock(client,binding)).get(externalId);
         if(stock?.status!=='reserved'||!stock.expiresAt||Date.parse(stock.expiresAt)<=Date.now())return {error:'STOCK_BLOCKED' as const};
       }
@@ -2514,10 +2559,17 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
           (source_binding,external_document_id,contact_id,event_type,actor_name,note)
         VALUES($1,$2,$3,$4,'مشتری',NULLIF($5,''))
       `, [binding, externalId, contactId, eventType, note]);
-      return { error: null as null, status: nextStatus, deduplicated: false };
+      const outbox=await client.query(`
+        INSERT INTO crm."event_outbox"(id,event_type,aggregate_type,aggregate_id,payload,version,created_at,processed_at,retry_count)
+        VALUES('evt-'||gen_random_uuid()::text,'customer_workspace_changed','portal_customer',$1,jsonb_build_object('customerKey',$2::text),1,now(),NULL,0)
+        RETURNING id
+      `,[contactId,customerKey]);
+      return { error: null as null, status: nextStatus, deduplicated: false, eventId: String(outbox.rows[0]?.id||'') };
     });
+    if (result.error === null && 'eventId' in result && result.eventId) await publishPortalRealtimeEvent(result.eventId, customerKey);
     if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
     if (result.error === 'STOCK_BLOCKED') return res.status(409).json({ok:false,code:'SEPIDAR_PROFORMA_STOCK_BLOCKED',error:'اعتبار یا موجودی پیش‌فاکتور تأیید نشده است؛ لطفاً با فروش تماس بگیرید.'});
+    if (result.error === 'EXPIRED') return res.status(409).json({ok:false,code:'SEPIDAR_PROFORMA_EXPIRED',error:'مهلت تأیید این پیش‌فاکتور به پایان رسیده است؛ برای صدور نسخه معتبر با واحد فروش تماس بگیرید.'});
     if (result.error === 'NOT_FOUND_OR_NOT_SENT') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND_OR_NOT_PUBLISHED' });
     return res.json({ ok: true, data: result });
   } catch {
@@ -4359,16 +4411,14 @@ app.get('/api/didar/sms', (_req, res) => {
 
 app.post('/api/didar/sms/send', (req, res) => {
   const { recipientName, recipientMobile, message, senderNumber, partsCount } = req.body || {};
-  const db = crmRepo.read();
-  const isConnected = db.systemSettings.smsProviderStatus === 'connected';
   const newSMS = {
     id: `sms-${Date.now()}`,
     recipientName: recipientName || 'مخاطب',
     recipientMobile: recipientMobile || '',
     senderNumber: senderNumber || 'در انتظار اتصال خط',
     message: message || '',
-    status: isConnected ? 'sent' : 'queued',
-    statusText: isConnected ? 'ارسال شده به سرویس‌دهنده' : 'در انتظار اتصال پنل پیامک واقعی',
+    status: 'queued',
+    statusText: 'فقط در صف داخلی ثبت شد؛ ارسال واقعی از این مسیر انجام نمی‌شود و نیازمند اتصال و تأیید سرویس‌دهنده است.',
     date: formatPersianDateTime(),
     time: 'هم‌اکنون',
     partsCount: Number(partsCount) || 1,
@@ -4380,6 +4430,17 @@ app.post('/api/didar/sms/send', (req, res) => {
     d.smsMessages.unshift(newSMS);
   });
   res.json({ success: true, data: newSMS });
+});
+
+app.post('/api/v1/portal/customer/:identifier/realtime-ticket',requireWebsiteApiKey,(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  const customerKey=String(req.params.identifier||'');
+  if(!isPortalCustomerKey(customerKey))return res.status(400).json({ok:false,code:'CUSTOMER_KEY_INVALID'});
+  const matches=crmRepo.read().contacts.filter(contact=>contact.portalAccount?.enabled===true&&contact.portalAccount?.status==='active'&&contact.portalAccount?.portalUserId===customerKey&&!contact.isArchived);
+  if(matches.length!==1)return res.status(matches.length?409:404).json({ok:false,code:matches.length?'CUSTOMER_LINK_AMBIGUOUS':'CUSTOMER_NOT_LINKED'});
+  const rate=checkApiRateLimit('portal-realtime-ticket:'+customerKey,20,60_000);
+  if(!rate.allowed)return res.status(429).json({ok:false,code:'RATE_LIMITED'});
+  return res.json({ok:true,ticket:issuePortalWsTicket(customerKey),expiresInMs:WS_TICKET_TTL_MS});
 });
 
 // Issue a short-lived WebSocket connection ticket (requires session auth).
@@ -4454,7 +4515,8 @@ export function createCrmHttpServer(): http.Server {
 
         // Validate the short-lived ticket (single-use, expires after 5 min).
         const authCtx = consumeWsTicket(ticket);
-        if (!authCtx) {
+        const portalCustomerKey = authCtx ? null : consumePortalWsTicket(ticket);
+        if (!authCtx && !portalCustomerKey) {
           socket.write(
             'HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'
           );
@@ -4471,19 +4533,19 @@ export function createCrmHttpServer(): http.Server {
             try {
               const pgClient = await database().connect();
               try {
-                await addRealtimeClient(ws, authCtx, lastEventId, pgClient);
+                if(portalCustomerKey)await addPortalRealtimeClient(ws,portalCustomerKey,lastEventId,pgClient);
+                else await addRealtimeClient(ws,authCtx!,lastEventId,pgClient);
               } finally {
                 pgClient.release(true);
               }
             } catch {
               // Fallback: add client without replay if DB unavailable.
-              void addRealtimeClient(ws, authCtx, lastEventId);
+              if(portalCustomerKey)void addPortalRealtimeClient(ws,portalCustomerKey,lastEventId);
+              else void addRealtimeClient(ws,authCtx!,lastEventId);
             }
           })();
 
-          ws.on('message', (_raw: any) => {
-            // Client heartbeats or subscriptions can be handled here.
-          });
+          ws.on('message', (_raw: any) => { touchRealtimeClient(ws); });
 
           ws.on('close', () => {
             removeRealtimeClient(ws);

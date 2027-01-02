@@ -1595,6 +1595,7 @@ export interface OutboxEventInput {
 
 export interface CrmRepositoryAdapter {
   read(): CrmDatabase;
+  readRevision?(): Promise<string>;
   update(mutator: (db: CrmDatabase) => readonly OutboxEvent[] | void, outboxEvents?: readonly OutboxEvent[]): CrmDatabase;
   createBackup(reason?: string): CrmBackupRecord | Promise<CrmBackupRecord>;
   listBackups(): CrmBackupListItem[] | Promise<CrmBackupListItem[]>;
@@ -1613,6 +1614,9 @@ export function installCrmRepositoryAdapter(adapter: CrmRepositoryAdapter): () =
 
 export const crmRepo: CrmRepositoryAdapter = {
   read: () => activeCrmRepository.read(),
+  readRevision: async () => activeCrmRepository.readRevision
+    ? activeCrmRepository.readRevision()
+    : String(activeCrmRepository.read().meta?.updatedAt || ''),
   update: (mutator, outboxEvents) => activeCrmRepository.update(mutator, outboxEvents ?? []),
   createBackup: (reason) => activeCrmRepository.createBackup(reason),
   listBackups: () => activeCrmRepository.listBackups(),

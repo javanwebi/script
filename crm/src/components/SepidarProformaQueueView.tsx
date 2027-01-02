@@ -40,7 +40,7 @@ const dateFa=(value:unknown)=>{if(!value)return '—';const raw=String(value);co
 
 export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canReview,canViewContacts=false,initialStatus=''}:{initialStatus?:string;canViewContacts?:boolean;canReview:boolean;onShowToast:(message:string,type?:'success'|'error')=>void;onOpenDossier:(contactId:string)=>void}){
   const [rows,setRows]=useState<QueueRow[]>([]);
-  const [stats,setStats]=useState({needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0});
+  const [stats,setStats]=useState({needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0,sent:0,viewed:0,approved:0,rejected:0});
   const [status,setStatus]=useState(initialStatus);
   const [page,setPage]=useState(1);
   const [total,setTotal]=useState(0);
@@ -78,7 +78,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canR
       setConfigured(result.configured!==false);
       setRows(result.data||[]);
       setTotal(result.total||0);
-      setStats(result.stats||{needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0});
+      setStats(result.stats||{needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0,sent:0,viewed:0,approved:0,rejected:0});
       setError('');
     }catch(err:any){
       if(!controller.signal.aborted)setError(err?.message||'دریافت صف پیش‌فاکتورها ناموفق بود.');
@@ -138,18 +138,18 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canR
         {value:'',label:'موارد نیازمند اقدام'},
         {value:'needs_review',label:'نیازمند بررسی'},
         {value:'ready_to_send',label:'آماده ارسال'},
-        {value:'sent',label:'ارسال‌شده'},
-        {value:'viewed',label:'مشاهده‌شده'},
-        {value:'approved',label:'تأییدشده'},
-        {value:'rejected',label:'ردشده'},
-        {value:'revision_requested',label:'درخواست اصلاح'},
+        {value:'sent',label:'ارسال‌شده · '+toPersianDigits(stats.sent)},
+        {value:'viewed',label:'مشاهده‌شده · '+toPersianDigits(stats.viewed)},
+        {value:'approved',label:'تأییدشده · '+toPersianDigits(stats.approved)},
+        {value:'rejected',label:'ردشده · '+toPersianDigits(stats.rejected)},
+        {value:'revision_requested',label:'درخواست اصلاح · '+toPersianDigits(stats.revisionRequested)},
         {value:'unmatched',label:'بدون تطبیق'},
         {value:'closed_in_sepidar',label:'بسته‌شده در سپیدار'},
         {value:'all',label:'همه سوابق'},
       ].map(option=><button key={option.value} type="button" aria-pressed={status===option.value} onClick={()=>{setStatus(option.value);setPage(1);setConfirmId(null);}} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-crm-brand-soft text-[#B94E0E]':'border-crm-g200 bg-white text-crm-g600 hover:bg-crm-g100'}`}>{option.label}</button>)}
     </div>
 
-    <label className="block text-sm font-medium">جستجوی شماره پیش‌فاکتور یا نام مشتری<input type="search" value={query} onChange={event=>setQuery(event.target.value)} className="mt-1 block w-full md:max-w-sm rounded-lg border border-crm-g200 bg-white px-3 py-2" /></label>
+    <label className="block text-sm font-medium">جستجوی شماره سند، شماره پیگیری، مشتری، کد یا عنوان کالا<input type="search" value={query} onChange={event=>setQuery(event.target.value)} className="mt-1 block w-full md:max-w-sm rounded-lg border border-crm-g200 bg-white px-3 py-2" /></label>
     {!configured&&!loading&&<p role="status" className="rounded-lg border border-crm-g200 bg-white p-4 text-sm">همگام‌سازی سپیدیار فعال نیست. ابتدا اتصال را از تنظیمات بررسی کنید.</p>}
     {error&&<div role="alert" className="rounded-lg border border-crm-danger-soft bg-crm-danger-soft p-3 text-xs text-crm-danger flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0"/>{error}</div>}
     {loading?<div className="rounded-xl border bg-white p-10 text-center text-xs text-crm-g500"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2"/>در حال دریافت صف اسناد…</div>:
@@ -171,7 +171,9 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canR
                   <span className="inline-flex items-center gap-1"><UserRound className="w-3.5 h-3.5"/>{customer}</span>
                   <span className="inline-flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5"/>{dateFa(row.document_date)}</span>
                   <span>{toPersianDigits(row.item_count||0)} قلم کالا</span>
+                  {row.invoice_resource_selected&&<span className={Number(row.linked_invoice_count)>0?'text-crm-success':'text-crm-g500'}>{Number(row.linked_invoice_count)>0?'فاکتور مرتبط: '+toPersianDigits(row.linked_invoice_count):'هنوز فاکتور مرتبط ثبت نشده'}</span>}
                   <span className={row.origin ? 'text-crm-info' : 'text-crm-ink-muted'}>{documentOriginLabel(row.origin)}</span>
+                  {['sent','viewed'].includes(row.status)&&<span className={row.decision_expired?'font-bold text-crm-danger':'text-crm-g500'}>{row.decision_expired?'مهلت پاسخ پایان یافته':'مهلت پاسخ تا '+dateFa(row.expires_at)}</span>}
                 </div>
               </div>
               <div className="text-left shrink-0">
@@ -198,6 +200,17 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canR
               </>}
             </div>}
             {row.customer_note&&<div className="rounded-lg border border-crm-brand-soft bg-crm-brand-soft p-3 text-xs leading-6 text-crm-brand-hover"><b>توضیح مشتری:</b> {String(row.customer_note)}</div>}
+            {Array.isArray(row.delivery_events)&&row.delivery_events.length>0&&<div className="rounded-lg border border-crm-g200 bg-white p-3 space-y-2">
+              <div className="text-[11px] font-bold text-crm-g700">تاریخچه ارسال و پاسخ مشتری</div>
+              <div className="flex flex-wrap gap-2">
+                {row.delivery_events.slice(-5).map((event:QueueRow,index:number)=><div key={String(event.eventType)+'-'+String(event.createdAt)+'-'+index} className="rounded-lg bg-crm-g50 px-2.5 py-2 text-[10px] text-crm-g600">
+                  <b>{({detected:'شناسایی سند',historical_imported:'ثبت سابقه',reviewed:'بررسی',ready_to_send:'آماده ارسال',sent:'ارسال',viewed:'مشاهده مشتری',approved:'تأیید مشتری',rejected:'رد مشتری',revision_requested:'درخواست اصلاح',source_updated:'به‌روزرسانی منبع',source_closed:'بسته‌شدن در سپیدار'} as Record<string,string>)[String(event.eventType)]||String(event.eventType)}</b>
+                  <span className="mx-1">·</span>{dateFa(event.createdAt)}
+                  {event.actorName&&<span className="mx-1">· {String(event.actorName)}</span>}
+                  {event.note&&<div className="mt-1 whitespace-pre-wrap">{String(event.note)}</div>}
+                </div>)}
+              </div>
+            </div>}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-crm-g100 pt-3">
               <span className="text-[10px] text-crm-g400 inline-flex items-center gap-1">
                 {row.status==='sent'?<Send className="w-3.5 h-3.5"/>:row.status==='viewed'?<Eye className="w-3.5 h-3.5"/>:<Clock3 className="w-3.5 h-3.5"/>}

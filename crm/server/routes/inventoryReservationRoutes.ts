@@ -10,7 +10,7 @@ import {
   releaseReservation,
   stockSummary,
 } from '../inventoryReservationService.ts';
-import { createOfficialStockCommitment, releaseOfficialStockCommitment, OfficialCommitmentError } from '../officialStockCommitmentService.ts';
+import { createOfficialStockCommitment, releaseOfficialStockCommitment, linkOfficialStockCommitmentToInvoice, OfficialCommitmentError } from '../officialStockCommitmentService.ts';
 
 // Production API for atomic reservations. PostgreSQL is the only inventory source: when the
 // database is not enabled the endpoints fail closed (503) instead of falling back to JSON.
@@ -222,7 +222,8 @@ export function createInventoryReservationRouter() {
           SELECT id,reservation_code,origin_type,origin_id,contact_id,item_ref,warehouse_ref,
                  fiscal_year_ref,tracing_ref,unit_title,quantity::text AS quantity,
                  CASE WHEN status='active' AND expires_at<=now() THEN 'expired' ELSE status END AS status,expires_at,
-                 created_by_name,created_at,released_at,release_reason
+                 created_by_name,created_at,released_at,release_reason,
+                 linked_document_resource,linked_document_external_id
             FROM crm.official_stock_commitments
            WHERE source_binding=$1
            ORDER BY created_at DESC,id
@@ -357,5 +358,36 @@ export function createInventoryReservationRouter() {
     }
   });
 
+
+  // A reviewer explicitly links an active warehouse hold to the exact synced Sepidar invoice.
+  // The source remains read-only; the stable invoice external ID is stored on the CRM commitment.
+  router.post('/api/crm/inventory/official-commitments/:id/link-invoice', requireStaffAuth, requirePermission('supply', 'edit'), async (req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!requireDatabase(res))return;
+    const ctx=req.staffAuth!,body=req.body||{};
+    const invoiceExternalId=String(body.invoice_external_id||'');
+    const reason=typeof body.reason==='string'?body.reason.trim():'';
+    if(!/^\d{1,15}$/.test(invoiceExternalId))return res.status(422).json({ok:false,code:'INVOICE_ID_INVALID'});
+    if(reason.length<5||reason.length>500)return res.status(422).json({ok:false,code:'INVOICE_LINK_REASON_REQUIRED'});
+    const db=crmRepo.read();
+    const allowedContacts=new Set(filterRecordsByDataScope(ctx,db.contacts,db).filter(contact=>!contact.isArchived).map(contact=>String(contact.id)));
+    const allowedOrders=new Set(filterRecordsByDataScope(ctx,db.orders,db).map(order=>String(order.id)));
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query("SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true");
+        const binding=String(config.rows[0]?.source_binding||'');
+        if(!/^[a-f0-9]{64}$/i.test(binding))throw new OfficialCommitmentError('OFFICIAL_STOCK_NOT_CONFIGURED','اتصال فعال سپیدار پیدا نشد.',503);
+        const row=await client.query("SELECT contact_id,origin_type,origin_id FROM crm.official_stock_commitments WHERE id=$1 AND source_binding=$2",[String(req.params.id),binding]);
+        const hold=row.rows[0];
+        if(!hold||hold.origin_type!=='warehouse_hold'||!hold.contact_id||!allowedContacts.has(String(hold.contact_id))||!allowedOrders.has(String(hold.origin_id)))
+          throw new OfficialCommitmentError('COMMITMENT_NOT_FOUND','رزرو در محدوده دسترسی شما پیدا نشد.',404);
+        return linkOfficialStockCommitmentToInvoice(client,{binding,id:String(req.params.id),invoiceExternalId,actorUserId:ctx.user.id,reason});
+      });
+      return res.json({ok:true,data});
+    }catch(error){
+      if(error instanceof OfficialCommitmentError)return res.status(error.status).json({ok:false,code:error.code,error:error.message});
+      return res.status(503).json({ok:false,code:'OFFICIAL_COMMITMENT_INVOICE_LINK_FAILED'});
+    }
+  });
   return router;
 }

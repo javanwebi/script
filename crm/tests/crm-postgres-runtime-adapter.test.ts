@@ -3,10 +3,18 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import type { CrmDatabase } from '../server/db.ts';
+import type { ContactRecord, CrmDatabase } from '../server/db.ts';
 import { crmRepo, installCrmRepositoryAdapter } from '../server/db.ts';
 import { createPostgresCrmRuntime, CrmPostgresWriteConflict } from '../server/postgresRuntime.ts';
 
+function makeContact(id: string, name: string, email?: string): ContactRecord {
+  return {
+    id, name, email, type: 'person', owner: 'runtime-test-owner', gradeCode: 'A',
+    paymentProfile: { allowedMethods: ['cash'], defaultMethod: 'cash', cashDiscountPercent: 0, creditLimit: 0, creditUsed: 0, creditTermDays: 0, checkLimit: 0, checkMaxDays: 0, activeChecksCount: 0, activeChecksAmount: 0 },
+    portalAccount: { enabled: false, siteUrl: '', username: '', status: 'not_created' },
+    createdAtDate: '2027-01-02', rawDate: '2027-01-02', updatedAt: '2027-01-02',
+  };
+}
 function makeRepository() {
   let state = {
     meta: { schemaVersion: '3.0.0', storageEngine: 'postgresql', supabaseCompatible: true, updatedAt: 'initial' },
@@ -134,6 +142,34 @@ test('PostgreSQL runtime commits legacy synchronous CRM mutations and forbids ac
     await runtime.runWithSnapshot(() => {
       assert.equal(crmRepo.read().contacts[0].name, 'Persisted');
     });
+  } finally {
+    restore();
+  }
+});
+
+test('PostgreSQL runtime merges concurrent changes to separate CRM fields and preserves new records', async () => {
+  const repository = makeRepository();
+  const initial = structuredClone(repository.getState());
+  initial.contacts.push(makeContact('contact-2', 'Second', 'second@example.com'));
+  repository.replaceState(initial);
+  const runtime = createPostgresCrmRuntime(repository);
+  const restore = installCrmRepositoryAdapter(runtime.adapter);
+  try {
+    await runtime.runWithSnapshot(() => {
+      crmRepo.update((db) => {
+        db.contacts.find(contact => contact.id === 'contact-1')!.name = 'Local name';
+        db.contacts.find(contact => contact.id === 'contact-2')!.name = 'Local second name';
+      });
+      const concurrent = structuredClone(repository.getState());
+      concurrent.contacts.find(contact => contact.id === 'contact-1')!.email = 'external@example.com';
+      concurrent.contacts.push(makeContact('contact-3', 'Concurrent insert'));
+      repository.replaceState(concurrent);
+    });
+    const contacts = repository.getState().contacts;
+    assert.equal(contacts.find(contact => contact.id === 'contact-1')?.name, 'Local name');
+    assert.equal(contacts.find(contact => contact.id === 'contact-1')?.email, 'external@example.com');
+    assert.equal(contacts.find(contact => contact.id === 'contact-2')?.name, 'Local second name');
+    assert.equal(contacts.find(contact => contact.id === 'contact-3')?.name, 'Concurrent insert');
   } finally {
     restore();
   }

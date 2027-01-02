@@ -145,17 +145,47 @@ export default function IndustrialProfileView({
   };
 
   const [quotingPartId, setQuotingPartId] = useState<string | null>(null);
+  const [followupDates,setFollowupDates]=useState<Record<string,string>>({});
+  const [savingFollowupId,setSavingFollowupId]=useState<string|null>(null);
+
+  const handleCreatePartFollowup=async(fac:any,machine:any,part:any)=>{
+    const dueDate=followupDates[part.id];
+    if(!dueDate||savingFollowupId)return;
+    setSavingFollowupId(part.id);
+    try{
+      await crmApi.createActivity({
+        title:`پیگیری قطعه ${part.partName} — ${machine.machineName}`,
+        type:'call',date:dueDate,rawDate:dueDate,time:'10:00',durationMinutes:15,
+        priority:part.isCriticalOrRare?'high':'normal',isDone:false,
+        description:`پیگیری اعلام‌شده برای کارخانه ${fac.name}، خط ${machine.productionLineName}، دستگاه ${machine.machineName}. دوره تعویض ثبت‌شده: ${part.replacementIntervalDays||'نامشخص'} روز. موعد را کارشناس تعیین کرده؛ این تاریخ از سابقه نصب/تعویض استنباط نشده.`,
+        contactId:fac.contactId,personName:bootstrap.contacts.find(c=>c.id===fac.contactId)?.name||fac.name,
+        companyName:bootstrap.contacts.find(c=>c.id===fac.contactId)?.companyName||fac.name,
+        hasReminder:true,
+      });
+      setFollowupDates(current=>({...current,[part.id]:''}));
+      setNotice({type:'ok',text:'پیگیری قطعه در کارتابل فعالیت‌ها ثبت شد.'});
+      await onRefresh();
+    }catch(error:any){setNotice({type:'err',text:error?.message||'ثبت پیگیری انجام نشد.'});}
+    finally{setSavingFollowupId(null);}
+  };
 
   const handleQuickInquiryForPart = async (fac: any, machine: any, part: any) => {
     setQuotingPartId(part.id);
     try {
       const contact = bootstrap.contacts.find((c) => c.id === fac.contactId);
-      const catalogMatch = (bootstrap.priceListItems || []).find(
-        (ci) =>
-          (part.sku && ci.sku.toLowerCase() === part.sku.toLowerCase()) ||
-          ci.title.includes(part.partName)
-      );
-      const gradePrice=contact?.priceListId?Number(catalogMatch?.prices?.[contact.priceListId]):0;
+      const catalogMatch = part.sku
+        ? (bootstrap.priceListItems || []).find(ci => ci.sku.toLowerCase() === part.sku!.toLowerCase())
+        : undefined;
+      if(!catalogMatch){
+        setNotice({type:'err',text:'برای این قطعه SKU دقیق و قابل تطبیق در کاتالوگ پیدا نشد؛ استعلام بدون شناسهٔ معتبر ساخته نشد.'});
+        return;
+      }
+      const rawGradePrice=contact?.priceListId?catalogMatch.prices?.[contact.priceListId]:undefined;
+      const gradePrice=Number(rawGradePrice);
+      if(!contact?.priceListId||rawGradePrice===undefined||rawGradePrice===null||!Number.isFinite(gradePrice)||gradePrice<=0){
+        setNotice({type:'err',text:'قیمت معتبر برای لیست قیمت اختصاص‌یافتهٔ این مشتری موجود نیست؛ از قیمت پایه یا گرید دیگر حدس زده نشد.'});
+        return;
+      }
       await crmApi.createInquiry({
         channel: 'forza',
         contactId: fac.contactId,
@@ -166,11 +196,11 @@ export default function IndustrialProfileView({
         notes: `استعلام دوره‌ای قطعه مصرفی (${part.replacementIntervalDays || 90} روزه) — کارخانه: ${fac.name} | خط: ${machine.productionLineName} | دستگاه: ${machine.machineName}`,
         items: [
           {
-            sku: part.sku || catalogMatch?.sku || 'FORZA-PART',
+            sku: catalogMatch.sku,
             title: `${part.partName} (${machine.machineName})`,
             quantity: part.quantityPerUnit || 1,
             unit: catalogMatch?.unit || 'عدد',
-            unitPrice: Number.isFinite(gradePrice)&&gradePrice>0?gradePrice:0,
+            unitPrice: gradePrice,
             technicalSpecs: part.technicalSpecs || '',
           },
         ],
@@ -325,7 +355,19 @@ export default function IndustrialProfileView({
                                 </div>
                                 <div className="text-[11px] text-crm-g500">{pt.technicalSpecs}</div>
                                 <div className="text-[10px] text-crm-warning font-semibold mt-0.5">
-                                  موعد تعویض دوره‌ای: هر {toPersianDigits(pt.replacementIntervalDays)} روز
+                                  دوره تعویض اعلام‌شده: هر {toPersianDigits(pt.replacementIntervalDays)} روز
+                                </div>
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                  <label className="text-[10px] text-crm-g600" htmlFor={`part-followup-${pt.id}`}>موعد پیگیری</label>
+                                  <input id={`part-followup-${pt.id}`} type="date" dir="ltr"
+                                    value={followupDates[pt.id]||''}
+                                    onChange={e=>setFollowupDates(current=>({...current,[pt.id]:e.target.value}))}
+                                    className="min-w-0 rounded-md border border-crm-g300 bg-white px-2 py-1 text-[11px]"/>
+                                  <button type="button" disabled={!followupDates[pt.id]||savingFollowupId===pt.id}
+                                    onClick={()=>void handleCreatePartFollowup(fac,m,pt)}
+                                    className="rounded-md border border-crm-g300 bg-white px-2 py-1 text-[10px] font-semibold disabled:opacity-50">
+                                    {savingFollowupId===pt.id?'در حال ثبت…':'ثبت پیگیری'}
+                                  </button>
                                 </div>
                               </div>
                               <button

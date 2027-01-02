@@ -93,6 +93,118 @@ test('PostgreSQL CRM commits scoped mutations, preserves child identity and roll
     assert.equal((await repo.read()).contacts[0].name,'Changed');
     assert.equal((await repo.read()).deals[0].title,'Original');
     assert.equal((await database().query("SELECT status FROM crm.webhook_inbox WHERE id='pending'")).rows[0].status,'received');
+    // Concurrent independent writers must serialize before taking their
+    // SERIALIZABLE snapshots; neither writer may fail with a stale snapshot
+    // after waiting on the CRM runtime write gate.
+    await Promise.all([
+      repo.update(['contacts'], d => {
+        const row = d.contacts.find(c => c.id === 'z');
+        assert.ok(row);
+        row.name = 'Concurrent Z';
+      }),
+      repo.update(['contacts'], d => {
+        const row = d.contacts.find(c => c.id === 'a');
+        assert.ok(row);
+        row.name = 'Concurrent A';
+      }),
+    ]);
+    const concurrent = await repo.read();
+    assert.equal(concurrent.contacts.find(c => c.id === 'z')?.name, 'Concurrent Z');
+    assert.equal(concurrent.contacts.find(c => c.id === 'a')?.name, 'Concurrent A');
+
+    // A callback exception must roll back and return a reusable, unlocked
+    // pooled connection. A later successful write proves pool recovery.
+    await assert.rejects(repo.update(['contacts'], () => {
+      throw new Error('CRM_RUNTIME_CALLBACK_FAILURE_FIXTURE');
+    }), /CRM_RUNTIME_CALLBACK_FAILURE_FIXTURE/);
+    await repo.update(['contacts'], d => {
+      const row = d.contacts.find(c => c.id === 'z');
+      assert.ok(row);
+      row.name = 'After callback rollback';
+    });
+    assert.equal((await repo.read()).contacts.find(c => c.id === 'z')?.name, 'After callback rollback');
+
+    // If ROLLBACK itself fails, release(error) must destroy the connection so
+    // the server releases its open transaction and session advisory lock.
+    const pool = database() as any;
+    const originalConnect = pool.connect.bind(pool);
+    pool.connect = async (...args: any[]) => {
+      const client = await originalConnect(...args);
+      const query = client.query.bind(client);
+      client.query = (sql: any, ...values: any[]) => {
+        if (String(sql).trim().toUpperCase() === 'ROLLBACK')
+          return Promise.reject(new Error('CRM_RUNTIME_ROLLBACK_FAILURE_FIXTURE'));
+        return query(sql, ...values);
+      };
+      return client;
+    };
+    try {
+      await assert.rejects(repo.update(['contacts'], () => {
+        throw new Error('CRM_RUNTIME_CALLBACK_BEFORE_ROLLBACK_FIXTURE');
+      }), /CRM_RUNTIME_CALLBACK_BEFORE_ROLLBACK_FIXTURE/);
+    } finally {
+      pool.connect = originalConnect;
+    }
+    await repo.update(['contacts'], d => {
+      const row = d.contacts.find(c => c.id === 'z');
+      assert.ok(row);
+      row.name = 'After destroyed rollback connection';
+    });
+    assert.equal((await repo.read()).contacts.find(c => c.id === 'z')?.name, 'After destroyed rollback connection');
+
+    // A false unlock result is treated as an uncertain pooled session: destroy
+    // that connection, then prove a subsequent writer can acquire the same lock.
+    pool.connect = async (...args: any[]) => {
+      const client = await originalConnect(...args);
+      const query = client.query.bind(client);
+      client.query = (sql: any, ...values: any[]) => {
+        if (String(sql).includes('pg_advisory_unlock'))
+          return Promise.resolve({ rows: [{ unlocked: false }], rowCount: 1 });
+        return query(sql, ...values);
+      };
+      return client;
+    };
+    try {
+      await repo.update(['contacts'], d => {
+        const row = d.contacts.find(c => c.id === 'a');
+        assert.ok(row);
+        row.name = 'Committed before false unlock';
+      });
+    } finally {
+      pool.connect = originalConnect;
+    }
+    await repo.update(['contacts'], d => {
+      const row = d.contacts.find(c => c.id === 'a');
+      assert.ok(row);
+      row.name = 'After destroyed false-unlock connection';
+    });
+    assert.equal((await repo.read()).contacts.find(c => c.id === 'a')?.name, 'After destroyed false-unlock connection');
+
+    // A lock timeout is bounded and must not strand the connection or a
+    // session advisory lock. Releasing the blocker allows the next writer.
+    const blocker = await database().connect();
+    const previousLockTimeout = process.env.CRM_RUNTIME_WRITE_LOCK_TIMEOUT_MS;
+    try {
+      await blocker.query("SELECT pg_advisory_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
+      process.env.CRM_RUNTIME_WRITE_LOCK_TIMEOUT_MS = '80';
+      await assert.rejects(repo.update(['contacts'], d => {
+        const row = d.contacts.find(c => c.id === 'a');
+        assert.ok(row);
+        row.name = 'Must not commit while lock is held';
+      }), error => (error as Error & { code?: string }).code === 'CRM_RUNTIME_WRITE_LOCK_TIMEOUT');
+    } finally {
+      if (previousLockTimeout === undefined) delete process.env.CRM_RUNTIME_WRITE_LOCK_TIMEOUT_MS;
+      else process.env.CRM_RUNTIME_WRITE_LOCK_TIMEOUT_MS = previousLockTimeout;
+      await blocker.query("SELECT pg_advisory_unlock(hashtextextended('sanatpish:crm_runtime_write',0))");
+      blocker.release();
+    }
+    await repo.update(['contacts'], d => {
+      const row = d.contacts.find(c => c.id === 'a');
+      assert.ok(row);
+      row.name = 'After lock timeout';
+    });
+    assert.equal((await repo.read()).contacts.find(c => c.id === 'a')?.name, 'After lock timeout');
+
     await repo.update(['contacts'], d=>{
       d.contacts.push({id:'new',name:'New',categories:['industrial']} as any);
     });

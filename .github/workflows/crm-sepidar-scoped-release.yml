@@ -131,7 +131,17 @@ jobs:
       - name: Verify current CRM runtime contracts
         run: |
           npm --prefix crm run lint
-          node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/crm-api-session.test.ts crm/tests/crm-adopted-auth.test.ts crm/tests/sepidar-sync.test.ts crm/tests/website-inquiry-source.test.ts crm/tests/website-inquiry-import.test.ts crm/tests/crm-document-origin.test.ts crm/tests/crm-workspace-navigation.test.ts crm/tests/crm-official-quotation-stock.test.ts crm/tests/crm-official-stock-commitment.test.ts crm/tests/crm-sepidar-proforma-amount-integrity.test.ts
+          node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/crm-api-session.test.ts crm/tests/crm-adopted-auth.test.ts crm/tests/sepidar-sync.test.ts crm/tests/website-inquiry-source.test.ts crm/tests/website-inquiry-import.test.ts crm/tests/crm-document-origin.test.ts crm/tests/crm-workspace-navigation.test.ts crm/tests/crm-official-quotation-stock.test.ts crm/tests/crm-official-stock-commitment.test.ts crm/tests/crm-sepidar-proforma-amount-integrity.test.ts \
+            crm/tests/sales-lifecycle.test.ts \
+            crm/tests/crm-forza-consent.test.ts \
+            crm/tests/crm-industrial-followup-guard.test.ts \
+            crm/tests/crm-sms-provider-guard.test.ts \
+            crm/tests/crm-order-workflow.test.ts \
+            crm/tests/crm-order-workspace.test.ts \
+            crm/tests/crm-proforma-workspace.test.ts \
+            crm/tests/crm-proforma-validity-display.test.ts \
+            crm/tests/customer-portal-operations.test.ts \
+            crm/tests/finance-ledger-currency.test.ts
       - name: Build exact CRM (no site asset prebuild)
         run: npm --prefix crm --ignore-scripts run build
       - name: Install browser smoke dependency

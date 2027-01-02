@@ -236,8 +236,9 @@ export function requireStaffAuth(req: Request, res: Response, next: NextFunction
     });
   }
 
-  // Lightweight sliding lastActiveAt touch (in memory, persisted on mutations)
-  session.lastActiveAt = new Date().toISOString();
+  // lastActiveAt is written at login/session renewal, not on every API read.
+  // Mutating the shared userSessions snapshot for every GET turns harmless
+  // parallel bootstrap/notification requests into conflicting PostgreSQL writes.
   req.staffAuth = computeEffectiveStaffContext(db, user, session.id);
   next();
 }

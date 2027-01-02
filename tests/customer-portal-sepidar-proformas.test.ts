@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
+import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction, issueCustomerPortalRealtimeTicket } from '../server/db/customerPortalSepidarProformasApi';
 
 const authId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const identity={admin:false,staff:false,user:{authUserId:authId,dbRole:'client',active:true}} as any;
@@ -62,6 +62,16 @@ test('customer decision is proxied with the signed-in customer identity and boun
   assert.match(called,/crm%3Acust-a\/sepidar-proformas\/123\/action$/);
 });
 
+test('reject and revision decisions require an auditable reason before proxying',async()=>{
+  let calls=0;
+  for(const decision of ['reject','revise']){
+    const invalid=await submitCustomerPortalSepidarProformaAction(identity,{externalDocumentId:'123',decision,note:'   '},{sql,env,fetch:async()=>{calls++;return Response.json({});}});
+    assert.equal(invalid.status,400);
+    assert.equal(invalid.body.code,'SEPIDAR_PROFORMA_ACTION_INVALID');
+  }
+  assert.equal(calls,0);
+});
+
 test('invalid document identifiers and missing CRM configuration fail closed',async()=>{
   let calls=0;
   const invalid=await submitCustomerPortalSepidarProformaAction(identity,{externalDocumentId:'../123',decision:'approve'},{sql,env,fetch:async()=>{calls++;return Response.json({});}});
@@ -69,4 +79,23 @@ test('invalid document identifiers and missing CRM configuration fail closed',as
   const missing=await loadCustomerPortalSepidarProformas(identity,{sql,env:{} as NodeJS.ProcessEnv,fetch:async()=>{calls++;return Response.json({});}});
   assert.equal(missing.status,503);
   assert.equal(calls,0);
+});
+
+test('customer realtime ticket is issued only for the authenticated portal identity and never exposes the API key',async()=>{
+  let called='';let sentHeaders:Headers|undefined;
+  const result=await issueCustomerPortalRealtimeTicket(identity,{sql,env,fetch:async(url,init)=>{
+    called=String(url);sentHeaders=new Headers(init?.headers);assert.equal(init?.method,'POST');
+    return Response.json({ok:true,ticket:'wsp-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',expiresInMs:300000});
+  }});
+  assert.equal(result.status,200);assert.equal(result.body.success,true);
+  assert.equal(sentHeaders?.get('x-api-key'),env.CRM_WEBSITE_API_KEY);
+  assert.match(called,/crm%3Acust-a\/realtime-ticket$/);
+  assert.equal(JSON.stringify(result.body).includes(String(env.CRM_WEBSITE_API_KEY)),false);
+});
+test('customer realtime ticket proxy fails closed on invalid portal role and malformed CRM ticket',async()=>{
+  let calls=0;
+  const invalid=await issueCustomerPortalRealtimeTicket({...identity,user:{...identity.user,dbRole:'warehouse_operator'}},{sql,env,fetch:async()=>{calls++;return Response.json({});}});
+  assert.equal(invalid.status,403);
+  const malformed=await issueCustomerPortalRealtimeTicket(identity,{sql,env,fetch:async()=>Response.json({ok:true,ticket:'staff-session-token',expiresInMs:300000})});
+  assert.equal(malformed.status,502);assert.equal(calls,0);
 });

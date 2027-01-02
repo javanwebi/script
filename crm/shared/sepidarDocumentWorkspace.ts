@@ -72,3 +72,31 @@ export function documentOriginLabel(origin: DocumentInquiryOrigin | null | undef
     : origin.channelGroup === 'direct' ? 'فروش حضوری و تلفنی' : 'سایر کانال‌ها';
   return channel + ' · ' + origin.inquiryCode;
 }
+
+
+export const SEPIDAR_CUSTOMER_DECISION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** The customer may decide until the earlier of the source expiry or 24h after publication. */
+export function sepidarProformaDecisionDeadline(sentAt: unknown, sourceExpiration: unknown): string | null {
+  const sent = sentAt instanceof Date ? sentAt.getTime() : Date.parse(String(sentAt ?? ''));
+  if (!Number.isFinite(sent)) return null;
+  const internalDeadline = sent + SEPIDAR_CUSTOMER_DECISION_WINDOW_MS;
+  const rawSourceExpiration=String(sourceExpiration??'').trim();
+  const isoDate=sourceExpiration instanceof Date || /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(rawSourceExpiration);
+  const sourceYear=Number(rawSourceExpiration.slice(0,4));
+  const sourceDeadline = sourceExpiration instanceof Date
+    ? sourceExpiration.getTime()
+    : isoDate && sourceYear>=1900 && sourceYear<=2200 ? Date.parse(rawSourceExpiration) : Number.NaN;
+  if(rawSourceExpiration && !Number.isFinite(sourceDeadline)) return null;
+  const deadline = Number.isFinite(sourceDeadline) ? Math.min(internalDeadline, sourceDeadline) : internalDeadline;
+  return Number.isFinite(deadline) ? new Date(deadline).toISOString() : null;
+}
+
+export function isSepidarProformaDecisionExpired(
+  sentAt: unknown,
+  sourceExpiration: unknown,
+  now: number = Date.now(),
+): boolean {
+  const deadline = sepidarProformaDecisionDeadline(sentAt, sourceExpiration);
+  return !deadline || Date.parse(deadline) <= now;
+}

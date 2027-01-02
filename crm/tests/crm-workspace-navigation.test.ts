@@ -10,6 +10,15 @@ test('CRM navigation has unique operational destinations, not placeholder routes
   for (const id of ['products','supply','orders-supply','finance-approvals']) assert.ok(!ids.includes(id), id);
   assert.notEqual(workspaceTitle('inquiries-online'), workspaceTitle('inquiries-direct'));
 });
+test('customer returns and warehouse quarantine have distinct operational destinations',()=>{
+ const returns=workspaceGroups.flatMap(g=>g.routes).find(r=>r.id==='orders-returns');
+ const warehouse=workspaceGroups.flatMap(g=>g.routes).find(r=>r.id==='warehouse-ops');
+ assert.ok(returns);assert.ok(warehouse);
+ assert.match(returns.label,/مشتری/);
+ assert.match(warehouse.label,/قرنطینه/);
+ assert.notEqual(returns.id,warehouse.id);
+});
+
 test('workspace navigation honors effective view permissions per route', () => {
   const auth = {
     roleCodes: ['salesman'], roleNames: [], isSuperAdmin: false, dataScope: 'assigned',

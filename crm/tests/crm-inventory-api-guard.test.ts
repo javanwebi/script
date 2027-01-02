@@ -59,7 +59,11 @@ test('all operational inventory and fulfillment endpoints fail closed without Po
     '/api/crm/inventory/stock-summary',
     '/api/crm/inventory/reservable-orders',
     '/api/crm/inventory/receipts',
+    '/api/crm/inventory/sepidar-products',
+    '/api/crm/inventory/quarantine',
     '/api/crm/inventory/discrepancies',
+    '/api/crm/inventory/discrepancies/disc-1',
+    '/api/crm/warehouse/exit-checks/shipments/shipment-1/lines?order_id=order-1',
     '/api/crm/fulfillment/tasks',
     '/api/crm/warehouse/exit-checks',
   ]) {
@@ -70,6 +74,7 @@ test('all operational inventory and fulfillment endpoints fail closed without Po
   for (const [path, body] of [
     ['/api/crm/inventory/ledger/adjust', { sku: 'S1', quantity_delta: 1 }],
     ['/api/crm/inventory/receipts', { receipt_code: 'R1', warehouse_name: 'W1', items: [{ sku: 'S1', quantity: 1 }] }],
+    ['/api/crm/inventory/quarantine', { sku:'S1',quantity:1,reason:'CI' }],
     ['/api/crm/inventory/discrepancies', { discrepancy_code: 'D1', sku: 'S1', system_qty: 1, physical_qty: 2, reason_category: 'count' }],
     ['/api/crm/fulfillment/tasks', { task_code: 'T1', order_id: 'O1' }],
   ] as const) {
@@ -77,6 +82,12 @@ test('all operational inventory and fulfillment endpoints fail closed without Po
     assert.equal(response.status, 503, path);
     assert.equal(response.body.code, 'INVENTORY_DATABASE_REQUIRED', path);
   }
+});
+
+test('customer-return warehouse receipt fails closed without PostgreSQL',async()=>{
+ const response=await api('/api/crm/returns/ret-guard/warehouse-receipt',{method:'POST'});
+ assert.equal(response.status,503);
+ assert.equal(response.body.code,'RETURN_WAREHOUSE_DATABASE_REQUIRED');
 });
 
 test('unauthenticated inventory requests are rejected', async () => {

@@ -50,7 +50,7 @@ export const FINANCIAL_TRANSITIONS: Record<FinancialStatus, readonly FinancialSt
   unpaid: ['pending_verification', 'partially_paid', 'paid', 'credit_approved'],
   pending_verification: ['unpaid', 'partially_paid', 'paid', 'credit_approved'],
   partially_paid: ['pending_verification', 'paid', 'credit_approved'],
-  credit_approved: ['paid', 'pending_verification'],
+  credit_approved: ['paid', 'pending_verification', 'partially_paid', 'unpaid'],
   paid: [],
 };
 

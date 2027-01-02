@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { smsConfigured, sendVerificationCode } from "./sms";
 import { BRANDS } from "../src/data/brands";
 import { BUSINESS_TYPES } from "../src/data/iranLocations";
-import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
+import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction, issueCustomerPortalRealtimeTicket } from '../server/db/customerPortalSepidarProformasApi';
 import { loadCustomerPortalSepidarSalesDocuments } from '../server/db/customerPortalSepidarSalesDocumentsApi';
 
 type Row = Record<string, any>;
@@ -485,20 +485,27 @@ export default async function handler(
       const revision=Number((await postgresDatabase().query('select revision from app_private.portal_version where singleton=true')).rows[0].revision);
       return send(200,{success:true,smsAvailable:process.env.SUPABASE_SMS_READY==='true',revision,user:null,admin:false,values:{}});
     }
-    if (databaseEnabled() && adoptedSchema() && req.method === "GET") {
-      const auth = await supabaseIdentity(req);
+    // Official Sepidar customer documents are served through the public website
+    // session on every PostgreSQL-backed site schema; browser clients never use
+    // the private CRM x-api-key. The server-side proxy owns that credential.
+    if (databaseEnabled() && req.method === "GET") {
       const requestedView = new URL(req.url || '/', 'https://portal.local').searchParams.get('view');
       if (requestedView === 'sepidar-proformas') {
-        const published = await loadCustomerPortalSepidarProformas(auth, { sql: postgresDatabase() });
+        const identity = await supabaseIdentity(req);
+        const published = await loadCustomerPortalSepidarProformas(identity, { sql: postgresDatabase() });
         return send(published.status, published.body);
       }
       if (requestedView === 'sepidar-sales-documents') {
+        const identity = await supabaseIdentity(req);
         const query = new URL(req.url || '/', 'https://portal.local').searchParams;
-        const published = await loadCustomerPortalSepidarSalesDocuments(auth, {
+        const published = await loadCustomerPortalSepidarSalesDocuments(identity, {
           page: query.get('page'), pageSize: query.get('pageSize'),
         }, { sql: postgresDatabase() });
         return send(published.status, published.body);
       }
+    }
+    if (databaseEnabled() && adoptedSchema() && req.method === "GET") {
+      const auth = await supabaseIdentity(req);
       // Warehouse identities are intentionally isolated from the customer/admin portal.
       if (!auth.admin && !auth.staff && auth.user?.dbRole === 'warehouse_operator')
         return send(403, { success: false, message: 'این حساب فقط به پنل اختصاصی انبارداری دسترسی دارد.' });
@@ -588,6 +595,11 @@ export default async function handler(
     }
     csrf(req);
     const body = await readBody(req);
+    if(body.action==='customer_realtime_ticket'){
+      await rateLimit(req);
+      const result=await issueCustomerPortalRealtimeTicket(auth,{sql:postgresDatabase()});
+      return send(result.status,result.body);
+    }
     if (body.action === 'sepidar_proforma_viewed') {
       await rateLimit(req);
       const result = await markCustomerPortalSepidarProformaViewed(auth, {

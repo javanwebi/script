@@ -25,6 +25,9 @@ interface AnalyticsViewProps {
   commissionRecords?: any[];
   staffUsers?: any[];
   activities?: any[];
+  orders?: any[];
+  returns?: any[];
+  shipments?: any[];
   onRefreshBootstrap?: () => Promise<void>;
   onBackToDeals?: () => void;
   onOpenDeal?: (deal: Deal) => void;
@@ -41,6 +44,9 @@ export default function AnalyticsView({
   commissionRecords = [],
   staffUsers = [],
   activities = [],
+  orders = [],
+  returns = [],
+  shipments = [],
   onRefreshBootstrap,
   onBackToDeals,
   onOpenDeal,
@@ -80,6 +86,9 @@ export default function AnalyticsView({
             stages={stages}
             staffUsers={staffUsers}
             activities={activities}
+            orders={orders}
+            returns={returns}
+            shipments={shipments}
             onBackToDeals={onBackToDeals}
             onOpenDeal={onOpenDeal}
           />

@@ -117,7 +117,8 @@ export default function OrdersShippingView({
   const canCreateShipping = canAct(session.effective, 'shipping', 'create');
   const canEditShipping = canAct(session.effective, 'shipping', 'edit');
   const canCreateReturns = canAct(session.effective, 'returns', 'create');
-  const canEditReturns = canAct(session.effective, 'returns', 'edit');
+  const canEditReturns = canAct(session.effective, 'returns', 'approve');
+  const canReceiveReturns = canAct(session.effective, 'returns', 'edit');
   const canIssueInvoice = session.effective.isSuperAdmin ||
     session.effective.commercialLimits.canIssueFinalInvoice ||
     canAct(session.effective, 'invoices', 'issue_final_invoice');
@@ -252,14 +253,37 @@ export default function OrdersShippingView({
       setNotice({ type: 'err', text: 'ثبت علت تأخیر الزامی است.' });
       return;
     }
+    const shipment = (modulePageKey === 'shipments' && modulePageData ? modulePageData : bootstrap.shipments || []).find((item:any) => item.id === id);
+    if(status === 'delivered'){
+      if(!shipment){setNotice({type:'err',text:'اطلاعات مرسوله برای ثبت تحویل در دسترس نیست.'});return;}
+      const proofReference=window.prompt('شماره رسید، امضای دیجیتال یا شناسه مدرک تحویل را وارد کنید')?.trim();
+      if(!proofReference){setNotice({type:'err',text:'بدون مرجع مدرک تحویل، ثبت تحویل قطعی مجاز نیست.'});return;}
+      const skuGroups=new Map<string,{title:string;quantity:number}>();
+      for(const item of shipment.items||[]){
+        const current=skuGroups.get(String(item.sku))||{title:String(item.title||item.sku),quantity:0};
+        current.quantity+=Number(item.quantity||0);skuGroups.set(String(item.sku),current);
+      }
+      const deliveredItems:any[]=[];
+      for(const [sku,group] of [...skuGroups.entries()].sort((a,b)=>a[0].localeCompare(b[0]))){
+        const value=window.prompt('مقدار تحویل‌شده '+group.title+' (حداکثر '+group.quantity+')',String(group.quantity));
+        if(value===null)return;
+        const quantity=Number(value);
+        if(!Number.isFinite(quantity)||quantity<=0){setNotice({type:'err',text:'مقدار تحویل باید عدد مثبت باشد.'});return;}
+        deliveredItems.push({sku,quantity});
+      }
+      setBusyId(id);
+      try{
+        const result=await crmApi.recordShipmentDelivery(id,{delivery_id:crypto.randomUUID(),proof_reference:proofReference,
+          delivered_at:new Date().toISOString(),items:deliveredItems});
+        setNotice({type:'ok',text:result.data?.status==='delivered'?'تحویل کامل با مدرک ثبت شد.':'تحویل جزئی ثبت شد؛ مرسوله تا تکمیل اقلام در وضعیت مسیر باقی می‌ماند.'});
+        await onRefresh();
+      }catch(err:any){setNotice({type:'err',text:err?.message||'ثبت مدرک تحویل انجام نشد.'});}
+      finally{setBusyId(null);}
+      return;
+    }
     setBusyId(id);
     try {
-      await crmApi.updateShipment(id, {
-        status,
-        delayReason,
-        actualDeliveredDate:
-          status === 'delivered' ? new Date().toISOString().slice(0, 10) : undefined,
-      });
+      await crmApi.updateShipment(id, { status, delayReason });
       await onRefresh();
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در بروزرسانی وضعیت ارسال' });
@@ -287,6 +311,17 @@ export default function OrdersShippingView({
     } catch (err:any) {setNotice({type:'err',text:err?.message||'خطا در ثبت مرجوعی'});}
   };
 
+  const handleReceiveReturn = async (id:string) => {
+    if(!canReceiveReturns)return;
+    setBusyId(id);setNotice(null);
+    try{
+      const result=await crmApi.receiveCustomerReturn(id);
+      const count=result.data?.items?.length||0;
+      setNotice({type:'ok',text:'دریافت '+count+' قلم در انبار ثبت و تا پایان بازرسی قرنطینه شد.'});
+      await onRefresh();
+    }catch(err:any){setNotice({type:'err',text:err?.message||'ثبت دریافت فیزیکی مرجوعی ناموفق بود.'});}
+    finally{setBusyId(null);}
+  };
   const handleUpdateReturn = async (id:string,status:string,resolution?:string,technicalInspectionNote?:string) => {
     if (!canEditReturns) return;
     setBusyId(id);
@@ -714,7 +749,7 @@ export default function OrdersShippingView({
                           <option value="inspecting" disabled={!['open','inspecting'].includes(rt.status)}>در حال بررسی فنی</option>
                           <option value="approved" disabled={!['open','inspecting','approved'].includes(rt.status)||['pending','rejected'].includes(rt.resolution)}>تأیید شده</option>
                           <option value="rejected" disabled={rt.status==='completed'}>رد شده</option>
-                          <option value="completed" disabled={!['approved','completed'].includes(rt.status)}>دریافت و تکمیل شده</option>
+                          <option value="completed" disabled={!['approved','completed'].includes(rt.status)||(['partial_return','full_return','exchange'].includes(rt.type)&&!rt.warehouseReceiptAt)}>دریافت و تکمیل شده</option>
                         </select>
                         {rt.quantityApplied===undefined&&['partial_return','full_return','exchange'].includes(rt.type)&&<div className="text-[11px] text-crm-warning mt-1">درخواست قدیمی؛ نیازمند تطبیق دستی</div>}
                         {!['completed','rejected'].includes(rt.status)&&<div className="mt-2 space-y-2">
@@ -727,6 +762,9 @@ export default function OrdersShippingView({
                           {rt.status==='approved'&&['partial_return','full_return','exchange'].includes(rt.type)&&
                             <input aria-label="توضیحات دریافت کالای برگشتی" placeholder="شرح دریافت و بررسی کالای برگشتی" value={returnReceiptNotes[rt.id]??rt.technicalInspectionNote??''}
                               onChange={e=>setReturnReceiptNotes(old=>({...old,[rt.id]:e.target.value}))} disabled={!canEditReturns} className="w-full px-2 py-1 border rounded text-xs"/>}
+                          { ['partial_return','full_return','exchange'].includes(rt.type)&&rt.status==='approved'&&(rt.warehouseReceiptAt
+                            ? <div className="text-[11px] text-crm-success mt-1">دریافت انبار ثبت شده؛ کالا در قرنطینه است.</div>
+                            : <button type="button" disabled={!canReceiveReturns||busyId===rt.id} onClick={()=>void handleReceiveReturn(rt.id)} className="mt-1 w-full px-2.5 py-2 rounded-lg bg-crm-brand-soft text-crm-brand-hover font-bold border border-crm-brand-line disabled:opacity-50">ثبت دریافت فیزیکی در انبار و قرنطینه</button>)}
                         </div>}
                       </td>
                     </tr>

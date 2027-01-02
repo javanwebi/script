@@ -8,6 +8,7 @@ const sql={query:async(_sql:string,values?:unknown[])=>{assert.deepEqual(values,
 const env={CRM_PORTAL_API_BASE_URL:'https://crm.example.test',CRM_WEBSITE_API_KEY:'server-secret-never-in-browser'} as NodeJS.ProcessEnv;
 const record={id:'sepidyar-v1:binding:invoices:123',externalDocumentId:'123',resource:'invoices',resourceLabel:'فاکتور رسمی',documentNumber:'F-123',documentDate:'2026-12-30',amount:1200,closed:true,items:[{id:'1',title:'تسمه B132',quantity:2}]};
 const returnRecord={id:'sepidyar-v1:binding:returnedInvoices:124',externalDocumentId:'124',resource:'returnedInvoices',resourceLabel:'فاکتور برگشتی',documentNumber:'R-124',documentDate:'2026-12-31',amount:-300,closed:true,items:[{id:'2',title:'تسمه مرجوعی',quantity:-1}]};
+const historicalQuote={id:'sepidyar-v1:binding:quotations:125',externalDocumentId:'125',resource:'quotations',resourceLabel:'پیش‌فاکتور تاریخی سپیدار',documentNumber:'P-125',documentDate:'2026-12-29',amount:450,closed:true,items:[{id:'3',title:'تسمه A80',quantity:1}]};
 
 test('customer portal reads paginated Sepidar invoices and returns for the resolved CRM identity',async()=>{
   let called='';
@@ -15,10 +16,10 @@ test('customer portal reads paginated Sepidar invoices and returns for the resol
     called=String(url);
     assert.equal(init?.method,'GET');
     assert.equal(new Headers(init?.headers).get('x-api-key'),env.CRM_WEBSITE_API_KEY);
-    return Response.json({ok:true,data:{customerKey:'crm:cust-a',status:'ok',records:[record,returnRecord],total:76,page:2,pageSize:25,hasMore:true}});
+    return Response.json({ok:true,data:{customerKey:'crm:cust-a',status:'ok',records:[record,returnRecord,historicalQuote],total:77,page:2,pageSize:25,hasMore:true}});
   }});
   assert.equal(result.status,200);
-  assert.deepEqual(result.body.records,[record,returnRecord]);
+  assert.deepEqual(result.body.records,[record,returnRecord,historicalQuote]);
   assert.equal(result.body.hasMore,true);
   assert.match(called,/crm%3Acust-a\/sepidar-sales-documents\?page=2&pageSize=25$/);
 });

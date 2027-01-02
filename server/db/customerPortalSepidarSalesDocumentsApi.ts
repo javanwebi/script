@@ -55,7 +55,7 @@ export async function loadCustomerPortalSepidarSalesDocuments(
         records.length > pageSize || !Number.isSafeInteger(total) || total < 0 || result.data.hasMore !== (page * pageSize < total) ||
         !records.every((row: any) => row && typeof row.id === 'string' && row.id.length <= 260 &&
           typeof row.documentNumber === 'string' && row.documentNumber.length <= 120 &&
-          ['invoices', 'returnedInvoices'].includes(row.resource) &&
+          ['quotations','invoices', 'returnedInvoices'].includes(row.resource) &&
           typeof row.resourceLabel === 'string' && row.resourceLabel.length <= 40 &&
           typeof row.documentDate === 'string' &&
           ['amount', 'baseAmount', 'discount', 'addition', 'tax', 'duty'].every((key: string) =>

@@ -24,10 +24,6 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
-  // Login form state
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-
   // First-run admin setup form state
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
@@ -111,16 +107,20 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     }
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
-    if (!identifier.trim() || !password) {
+    const form = e.currentTarget;
+    const values = new FormData(form);
+    const identifier = String(values.get('identifier') || '').trim();
+    const password = String(values.get('password') || '');
+    if (!identifier || !password) {
       setError('لطفاً نام کاربری (یا ایمیل) و رمز عبور را وارد کنید.');
       return;
     }
     setSubmitting(true);
     try {
-      const res = await crmApi.login(identifier.trim(), password);
+      const res = await crmApi.login(identifier, password);
       onAuthenticated(acceptSession(res));
     } catch (err: any) {
       setError(err?.message || 'نام کاربری یا رمز عبور نادرست است.');
@@ -285,7 +285,13 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </div>
 
               {error && (
-                <div className="bg-crm-danger-soft border border-crm-danger-soft rounded-lg p-3 text-xs text-crm-danger flex items-center gap-2">
+                <div
+                  id="crm-login-error"
+                  data-testid="crm-login-error"
+                  role="alert"
+                  aria-live="assertive"
+                  className="bg-crm-danger-soft border border-crm-danger-soft rounded-lg p-3 text-xs text-crm-danger flex items-center gap-2"
+                >
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -300,8 +306,8 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <input
                     type="text"
                     dir="ltr"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
+                    name="identifier"
+                    autoComplete="username"
                     className="w-full pr-9 pl-3 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft text-left"
                     placeholder="username or email"
                     autoFocus
@@ -319,8 +325,8 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     dir="ltr"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    name="password"
+                    autoComplete="current-password"
                     className="w-full pr-9 pl-9 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft text-left"
                     placeholder="••••••••"
                     required

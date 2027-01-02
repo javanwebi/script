@@ -28,10 +28,10 @@ export const workspaceGroups: WorkspaceGroup[] = [
   ] },
   { id: 'logistics', label: 'کالا و عملیات', routes: [
     { id: 'price-lists', label: 'کالا و لیست قیمت A–E', module: 'price_lists' },
-    { id: 'warehouse-ops', label: 'موجودی و عملیات انبار', module: 'supply' },
+    { id: 'warehouse-ops', label: 'انبار، مغایرت و قرنطینه', module: 'supply' },
     { id:'warehouse-exit',label:'کنترل خروج انبار',module:'shipping' },
     { id: 'orders-shipping', label: 'ارسال و مرسوله‌ها', module: 'shipping' },
-    { id: 'orders-returns', label: 'تحویل و مرجوعی', module: 'returns' },
+    { id: 'orders-returns', label: 'مرجوعی مشتری و خدمات پس از فروش', module: 'returns' },
   ] },
   { id: 'finance', label: 'مالی و حسابداری', routes: [
     { id: 'finance', label: 'بررسی پرداخت‌ها', module: 'finance' },

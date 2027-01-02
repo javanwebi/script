@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { crmApi } from '../../services/crmApi';
 
 type Summary = {
-  status:'available'|'not_linked'|'disabled';
+  status:'available'|'not_linked'|'disabled'|'consent_required';
   consultations: { id:string;title:string;summary:string;productCodes:string[] }[];
   imageIdentifications: { id:string;status:string;partType:string|null;summary:string|null;selectedProductCode:string|null;matchedProductCodes:string[] }[];
 };
@@ -31,6 +31,7 @@ export default function DossierForzaSummary({contactId}:{contactId:string}) {
       {!data&&!error&&<p role="status">در حال دریافت سابقه…</p>}
       {data?.status==='disabled'&&<p>نمایش سابقهٔ فورزا در این محیط فعال نیست.</p>}
       {data?.status==='not_linked'&&<p>این پرونده هنوز به حساب تأییدشدهٔ سایت متصل نیست.</p>}
+      {data?.status==='consent_required'&&<p role="status">برای نمایش هرگونه خلاصهٔ FORZA در CRM، رضایت صریح و قابل‌اثبات مشتری لازم است. تا آن زمان متن گفتگو، خلاصه، تصویر و نتایج شناسایی نمایش داده نمی‌شوند.</p>}
       {data?.status==='available'&&<>
         {!data.consultations.length&&!data.imageIdentifications.length&&<p>هنوز سابقه‌ای برای این مشتری ثبت نشده.</p>}
         {data.consultations.map(item=><article key={'consultation-'+item.id} className="space-y-1 rounded-lg bg-crm-g50 p-2">
